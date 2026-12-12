@@ -1,87 +1,86 @@
 import { appState } from './state.js';
 import { ROLES } from './data.js';
 import { showToast, switchExclusiveView } from './ui.js';
-import { renderGameView, pushLog, populateSeatDropdown } from './game.js';
+import { renderGameView, pushLog, populateSeatDropdown,
+         applyRemoteAssignments, applyLocalFallbackDeal } from './game.js';
 import { refreshAdminMonitorIfOpen } from './admin.js';
+import { MqttLite, topicMatches } from './mqttlite.js';
 
-// 同步引擎：Firebase Firestore 雲端為主，BroadcastChannel 本機多視窗為降級備援。
+// 同步引擎：MQTT over WebSocket（公共代理）＋ BroadcastChannel 本機備援。
+//
+// 為什麼選 MQTT 而不是 Firebase：
+// 這個遊戲只需要「一間房、40 個小 JSON、低延遲」，不需要帳號、資料庫規則或
+// 伺服器端邏輯。MQTT 公共代理零設定、免註冊，玩家打開網頁就能連；
+// 而 Firebase 要先建專案、開 Firestore、寫規則，對「明天就要辦活動」是障礙。
+//
+// 房間狀態用「retain」發布：代理會替每個主題保留最後一則訊息，
+// 後進場的手機一訂閱就立刻拿到現狀，不需要自己做請求／回應握手。
 
-// ── 模組級連線狀態 ──────────────────────────────────────────────
-// 這些是同步引擎的單例控制代碼，整份應用只允許存在一組。
-const rawAppId = typeof __app_id !== 'undefined' ? __app_id : 'kunlun-maze-default';
-const appId = String(rawAppId).replace(/[^a-zA-Z0-9_-]/g, '_');
+const DEFAULT_BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt'
+];
 
-let fbDb = null;
-let fbAuth = null;
-let fbUser = null;
-let roomUnsub = null;
-let playersUnsub = null;
+const TOPIC_ROOT = 'kunlun-maze/v1';
+
+// 房間文件（含發牌結果）的保存期限。超過就當作上一場的殘留資料丟掉。
+// 一場派對不會連續玩 6 小時，這個值足夠寬鬆，但足以擋掉隔天的舊牌。
+const STALE_ROOM_MS = 6 * 60 * 60 * 1000;
+
+let client = null;
 let localChannel = null;
 let heartbeatInterval = null;
 let playerSyncDebounceTimer = null;
+let reconnectTimer = null;
+let reconnectAttempt = 0;
+let currentRoom = '';
+let connecting = false;
+let brokersTried = 0;
+
+// 每個分頁都要有唯一 clientId，否則同 ID 上線會被代理互踢。
+const CLIENT_ID = `kl_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+
+// 發牌戳記：值越大代表越新的發牌結果。全體裝置只認最大的那一個，
+// 因此就算兩支手機同時發牌，最後也會收斂到同一份。
+let bestDealStamp = 0;
 
 export function getAppId() {
-  return appId;
+  return 'mqtt';
+}
+
+export function getRoomTopics(roomCode = currentRoom) {
+  const r = String(roomCode || '').toUpperCase();
+  return {
+    room: `${TOPIC_ROOT}/${r}/room`,
+    playersWildcard: `${TOPIC_ROOT}/${r}/players/+`,
+    playerPrefix: `${TOPIC_ROOT}/${r}/players/`
+  };
 }
 
 function updateSyncIndicator(mode, label) {
   const badge = document.getElementById('syncModeBadge');
   const textEl = document.getElementById('syncModeText');
-  if (badge) {
-    badge.classList.toggle('local', mode !== 'firebase');
-  }
-  if (textEl) {
-    textEl.textContent = label;
-  }
+  if (badge) badge.classList.toggle('local', mode !== 'mqtt');
+  if (textEl) textEl.textContent = label;
 }
 
+function setSyncState(mode, label, detail) {
+  appState.syncMode = mode;
+  updateSyncIndicator(mode, label);
+  if (detail !== undefined) appState.syncDetail = detail;
+}
+
+// ── 初始化 ─────────────────────────────────────────────────────
+
 export async function initSyncEngine() {
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      localChannel = new BroadcastChannel('kunlun_maze_sync_bus_v2');
-      localChannel.onmessage = (ev) => {
-        if (!ev.data) return;
-        if (ev.data.type === 'ROOM_UPDATE' && ev.data.roomCode === appState.roomId) {
-          applyRoomDocData(ev.data.payload);
-        } else if (ev.data.type === 'PLAYER_UPDATE' && ev.data.roomCode === appState.roomId) {
-          appState.remotePlayers[ev.data.seatCode] = ev.data.payload;
-          handleRemotePlayerUpdate(ev.data.seatCode, ev.data.payload);
-        } else if (ev.data.type === 'PLAYER_RESET' && ev.data.roomCode === appState.roomId) {
-          delete appState.remotePlayers[ev.data.seatCode];
-          if (appState.player && appState.player.seatCode === ev.data.seatCode) {
-            appState.player = null;
-            switchExclusiveView('lobbyView');
-            showToast('⚠️ 主持人已重置你的背號報到狀態');
-          }
-          updateRoomStatusBanner();
-          populateSeatDropdown();
-          refreshAdminMonitorIfOpen();
-        }
-      };
-    }
+  initLocalChannel();
 
-    if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-      const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-      const app = initializeApp(cfg);
-      fbAuth = getAuth(app);
-      fbDb = getFirestore(app);
-
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(fbAuth, __initial_auth_token);
-      } else {
-        await signInAnonymously(fbAuth);
-      }
-      fbUser = fbAuth.currentUser;
-      appState.syncMode = 'firebase';
-      updateSyncIndicator('firebase', '☁️ 雲端40人即時同步');
-    } else {
-      appState.syncMode = 'local';
-      updateSyncIndicator('local', '📡 本機多視窗同步');
-    }
-  } catch (err) {
-    console.warn('Sync engine fallback:', err);
-    appState.syncMode = 'local';
-    updateSyncIndicator('local', '📡 離線多機備援');
+  const ok = await connectBroker();
+  if (ok) {
+    setSyncState('mqtt', '☁️ 雲端 40 人連線', currentBrokerLabel());
+  } else {
+    setSyncState('local', '📡 本機多視窗（連線失敗）', '');
+    showToast('⚠️ 無法連上同步伺服器，目前為本機模式');
   }
 
   subscribeToRoom(appState.roomId);
@@ -91,56 +90,196 @@ export async function initSyncEngine() {
     if (appState.player && appState.activeView === 'gameView') {
       schedulePlayerStateSync(true);
     }
-  }, 25000);
+  }, 20000);
 }
 
-export function subscribeToRoom(roomCode) {
-  const cleanRoom = (roomCode || 'KL2026').trim().toUpperCase();
-  appState.roomId = cleanRoom;
-  appState.remotePlayers = {};
-  appState.roomExistsRemote = false;
+function currentBrokerLabel() {
+  const url = appState.syncBroker || DEFAULT_BROKERS[0];
+  if (url.includes('emqx')) return '☁️ 雲端 40 人連線（EMQX）';
+  if (url.includes('hivemq')) return '☁️ 雲端 40 人連線（HiveMQ）';
+  return '☁️ 雲端 40 人連線';
+}
 
-  if (roomUnsub) { try { roomUnsub(); } catch (_) {} roomUnsub = null; }
-  if (playersUnsub) { try { playersUnsub(); } catch (_) {} playersUnsub = null; }
+async function connectBroker() {
+  if (connecting) return !!client;
+  connecting = true;
+  try {
+    // 依序嘗試：任何一個代理可用就夠了。
+    const order = DEFAULT_BROKERS.slice(brokersTried % DEFAULT_BROKERS.length)
+      .concat(DEFAULT_BROKERS.slice(0, brokersTried % DEFAULT_BROKERS.length));
 
-  if (appState.syncMode === 'firebase' && fbDb && fbUser) {
-    const roomRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', cleanRoom);
-    roomUnsub = onSnapshot(roomRef, (snap) => {
-      if (snap.exists()) {
-        appState.roomExistsRemote = true;
-        applyRoomDocData(snap.data());
-      } else {
-        appState.roomExistsRemote = false;
-        updateRoomStatusBanner();
+    for (const url of order) {
+      try {
+        const c = new MqttLite({ url, clientId: CLIENT_ID });
+        await c.connect();
+        client = c;
+        appState.syncBroker = url;
+        brokersTried = 0;
+        reconnectAttempt = 0;
+
+        c.onPublish((topic, payload) => {
+          try { handleIncoming(topic, JSON.parse(payload)); } catch (_) {}
+        });
+        c.onClose(() => {
+          if (c !== client) return;
+          client = null;
+          setSyncState('local', '📡 連線中斷・重連中', '');
+          scheduleReconnect();
+        });
+        return true;
+      } catch (err) {
+        console.warn('Broker failed:', url, err?.message);
+        brokersTried++;
       }
-    }, (err) => console.warn('Room listener error:', err));
+    }
+    return false;
+  } finally {
+    connecting = false;
+  }
+}
 
-    const playersCol = collection(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', cleanRoom, 'players');
-    playersUnsub = onSnapshot(playersCol, (snap) => {
-      const updatedMap = {};
-      snap.forEach(d => {
-        updatedMap[d.id] = d.data();
-      });
-      appState.remotePlayers = updatedMap;
-      if (appState.player && updatedMap[appState.player.seatCode]) {
-        handleRemotePlayerUpdate(appState.player.seatCode, updatedMap[appState.player.seatCode]);
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  // 指數退避，上限 15 秒——現場網路恢復後不該讓玩家等太久。
+  const delay = Math.min(15000, 1000 * Math.pow(1.6, reconnectAttempt++));
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+    const ok = await connectBroker();
+    if (ok) {
+      setSyncState('mqtt', currentBrokerLabel(), appState.syncBroker);
+      await resubscribeAll();
+      // 重連後立刻補送自己的狀態，避免主持人畫面停在舊資料。
+      if (appState.player) schedulePlayerStateSync(true);
+      showToast('✅ 已重新連上同步伺服器');
+    } else {
+      scheduleReconnect();
+    }
+  }, delay);
+}
+
+async function resubscribeAll() {
+  if (!client) return;
+  const t = getRoomTopics();
+  try {
+    await client.subscribe(t.room);
+    await client.subscribe(t.playersWildcard);
+  } catch (err) {
+    console.warn('Resubscribe failed:', err);
+  }
+}
+
+function initLocalChannel() {
+  if (typeof BroadcastChannel === 'undefined' || localChannel) return;
+  localChannel = new BroadcastChannel('kunlun_maze_sync_bus_v3');
+  localChannel.onmessage = (ev) => {
+    if (!ev.data || ev.data.roomCode !== appState.roomId) return;
+    const d = ev.data;
+    if (d.type === 'ROOM_UPDATE') applyRoomDocData(d.payload);
+    else if (d.type === 'PLAYER_UPDATE') {
+      appState.remotePlayers[d.seatCode] = d.payload;
+      handleRemotePlayerUpdate(d.seatCode, d.payload);
+    } else if (d.type === 'PLAYER_RESET') {
+      delete appState.remotePlayers[d.seatCode];
+      if (appState.player && appState.player.seatCode === d.seatCode) {
+        appState.player = null;
+        switchExclusiveView('lobbyView');
+        showToast('⚠️ 主持人已重置你的背號報到狀態');
       }
       updateRoomStatusBanner();
       populateSeatDropdown();
       refreshAdminMonitorIfOpen();
-    }, (err) => console.warn('Players listener error:', err));
-  } else {
-    updateRoomStatusBanner();
-    populateSeatDropdown();
+    }
+  };
+}
+
+// ── 訂閱房間 ────────────────────────────────────────────────────
+
+export async function subscribeToRoom(roomCode) {
+  const cleanRoom = String(roomCode || 'KL2026').trim().toUpperCase();
+  const roomChanged = cleanRoom !== currentRoom;
+  appState.roomId = cleanRoom;
+  currentRoom = cleanRoom;
+
+  if (roomChanged) {
+    // 換房等於換一場遊戲。所有「這一場才成立」的東西都必須清掉，
+    // 否則新房間會沿用舊房間的牌與戳記：玩家一進新局就自帶舊身分，
+    // 而且 pushRoomStateToSync() 會把舊牌當成新房間的權威牌發出去，
+    // 污染整場。這裡的每一行都是在拆掉這種跨房間的污染路徑。
+    appState.remotePlayers = {};
+    appState.roomExistsRemote = false;
+    bestDealStamp = 0;
+    appState.dealStamp = 0;
+    appState.seatAssignments = {};
+    appState.announcement = '';
+
+    // 身分屬於舊房間。留著他會讓新房間出現一個「沒有對應牌」的玩家，
+    // 所以直接請他回大廳重報到——這比默默給他一個假身分誠實。
+    if (appState.player) {
+      appState.player = null;
+      appState.logs = [];
+      switchExclusiveView('lobbyView');
+    }
+
+    // 依新房間號重新算一份種子牌（seed 含 roomId，所以牌一定不同），
+    // 讓大家在新房間能立刻報到。
+    applyLocalFallbackDeal();
+  }
+
+  updateRoomStatusBanner();
+  populateSeatDropdown();
+
+  if (client) {
+    await resubscribeAll();
+    // 換房時主動送一次自己的狀態，讓主持人立刻看得到。
+    if (appState.player) schedulePlayerStateSync(true);
+  }
+
+  // 訂閱後等 2 秒：若代理上沒有任何房間訊息，就由本機建立一份。
+  // 這就是「誰先開網頁誰當莊」的來源——不需要指定主持人先開，
+  // 也不需要誰手動按「建立房間」。
+  ensureRoomDocPublished();
+}
+
+let roomWaitTimer = null;
+
+function ensureRoomDocPublished() {
+  // 新房間若 2 秒內沒有任何房間文件，就由本機建立一份，
+  // 讓「誰先開誰當莊」自然成立，不必指定主持人先開。
+  if (roomWaitTimer) clearTimeout(roomWaitTimer);
+  roomWaitTimer = setTimeout(() => {
+    if (!appState.roomExistsRemote) pushRoomStateToSync();
+  }, 2000);
+}
+
+function handleIncoming(topic, msg) {
+  if (!msg) return;
+  const t = getRoomTopics();
+
+  if (topicMatches(t.room, topic)) {
+    appState.roomExistsRemote = true;
+    applyRoomDocData(msg);
+    return;
+  }
+
+  if (topic.startsWith(t.playerPrefix)) {
+    const seatCode = topic.slice(t.playerPrefix.length);
+    if (!seatCode || seatCode.includes('/')) return;
+    // 同樣要擋掉上一場派對留下的 retained 玩家檔：否則新一場一開頁，
+    // 座位表就顯示「已報到：張三」，但張三今天根本沒來。
+    if (msg.lastSeen && Date.now() - msg.lastSeen > STALE_ROOM_MS) return;
+    appState.remotePlayers[seatCode] = msg;
+    handleRemotePlayerUpdate(seatCode, msg);
   }
 }
+
+// ── 畫面狀態 ───────────────────────────────────────────────────
 
 export function updateRoomStatusBanner() {
   const box = document.getElementById('roomStatusSummary');
   if (!box) return;
   const checkedCount = Object.keys(appState.remotePlayers).length;
   const cap = appState.totalPlayers || 40;
-  const roomTag = appState.roomExistsRemote ? '（主持人已開局）' : '（自由入陣中）';
+  const roomTag = appState.roomExistsRemote ? '（已開局）' : '（自由入陣中）';
   box.innerHTML = `
     <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
     <span>已報到：<strong style="color:#86efac;">${checkedCount} / ${cap}</strong> 人</span>
@@ -149,11 +288,27 @@ export function updateRoomStatusBanner() {
 
 export function applyRoomDocData(data) {
   if (!data) return;
-  if (data.roleCounts) appState.roleCounts = { ...appState.roleCounts, ...data.roleCounts };
-  if (data.assignments && Object.keys(data.assignments).length > 0) {
-    appState.seatAssignments = { ...data.assignments };
+
+  // 公共代理會把上週派對的房間文件一直保留在同一個主題上。
+  // 如果照單全收，新一場的玩家一開頁就會拿到上一場的舊牌，
+  // 主持人還沒發牌，全場已經有一個「別人家的皇帝」。
+  // 因此超過保存期限的房間文件一律視為過期：忽略內容，並由本機覆蓋掉。
+  if (data.updatedAt && Date.now() - data.updatedAt > STALE_ROOM_MS) {
+    appState.roomExistsRemote = false;
+    updateRoomStatusBanner();
+    return;
   }
-  if (typeof data.totalPlayers === 'number') {
+
+  // 線上發牌：只採用戳記更大的那一份，確保所有裝置收斂到同一份牌。
+  if (data.assignments && typeof data.dealStamp === 'number' && data.dealStamp > bestDealStamp) {
+    bestDealStamp = data.dealStamp;
+    applyRemoteAssignments(data.assignments, data.totalPlayers, data.dealStamp);
+  } else if (data.assignments && bestDealStamp === 0) {
+    applyRemoteAssignments(data.assignments, data.totalPlayers, 0);
+  }
+
+  if (data.roleCounts) appState.roleCounts = { ...appState.roleCounts, ...data.roleCounts };
+  if (typeof data.totalPlayers === 'number' && !data.assignments) {
     appState.totalPlayers = data.totalPlayers;
   }
   if (typeof data.bloodMoon === 'boolean') {
@@ -178,9 +333,7 @@ export function applyRoomDocData(data) {
   }
   updateRoomStatusBanner();
   populateSeatDropdown();
-  if (appState.activeView === 'gameView' && appState.player) {
-    renderGameView();
-  }
+  if (appState.activeView === 'gameView' && appState.player) renderGameView();
   refreshAdminMonitorIfOpen();
 }
 
@@ -212,15 +365,24 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
   refreshAdminMonitorIfOpen();
 }
 
+// ── 發布 ──────────────────────────────────────────────────────
+
+let roomPublishSeq = 0;
+
 export async function pushRoomStateToSync() {
+  // 只有「真正的發牌」才附帶 assignments。本機共識牌（種子牌）不該被當成
+  // 權威結果傳出去，否則它會蓋掉別台手機上主持人剛發好的牌。
+  const stamp = bestDealStamp || appState.dealStamp || 0;
   const payload = {
     roomCode: appState.roomId,
     totalPlayers: appState.totalPlayers,
     roleCounts: appState.roleCounts,
-    assignments: appState.seatAssignments,
+    assignments: stamp > 0 ? appState.seatAssignments : undefined,
+    dealStamp: stamp,
     bloodMoon: appState.bloodMoon,
     announcement: appState.announcement || '',
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
+    seq: roomPublishSeq
   };
   appState.roomExistsRemote = true;
   updateRoomStatusBanner();
@@ -228,21 +390,52 @@ export async function pushRoomStateToSync() {
   if (localChannel) {
     localChannel.postMessage({ type: 'ROOM_UPDATE', roomCode: appState.roomId, payload });
   }
-
-  if (appState.syncMode === 'firebase' && fbDb && fbUser) {
-    try {
-      const roomRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId);
-      await setDoc(roomRef, payload, { merge: true });
-    } catch (err) {
-      console.warn('Room write failed:', err);
-    }
+  if (client) {
+    client.publish(getRoomTopics().room, JSON.stringify(payload), { retain: true });
   }
+}
+
+/**
+ * 發布一份「權威牌」，蓋上新戳記。
+ *
+ * 戳記用毫秒時間再加序號，確保同一毫秒內連按兩次也會遞增；
+ * 全體裝置只接受更大的戳記，所以最後一次發牌必然勝出。
+ * retain = true 讓後進場的手機一連上就拿到這份牌，
+ * 不必等主持人再按一次。
+ */
+export async function publishAuthoritativeDeal(assignments, totalPlayers) {
+  roomPublishSeq++;
+  const stamp = Date.now() * 1000 + (roomPublishSeq % 1000);
+  bestDealStamp = stamp;
+  appState.dealStamp = stamp;
+
+  const payload = {
+    roomCode: appState.roomId,
+    totalPlayers,
+    roleCounts: appState.roleCounts,
+    assignments,
+    dealStamp: stamp,
+    bloodMoon: appState.bloodMoon,
+    announcement: appState.announcement || '',
+    updatedAt: Date.now(),
+    seq: roomPublishSeq
+  };
+  appState.roomExistsRemote = true;
+  updateRoomStatusBanner();
+
+  if (localChannel) {
+    localChannel.postMessage({ type: 'ROOM_UPDATE', roomCode: appState.roomId, payload });
+  }
+  if (client) {
+    client.publish(getRoomTopics().room, JSON.stringify(payload), { retain: true });
+  }
+  return stamp;
 }
 
 export function schedulePlayerStateSync(immediate = false) {
   if (!appState.player) return;
   if (playerSyncDebounceTimer) clearTimeout(playerSyncDebounceTimer);
-  const execute = async () => {
+  const execute = () => {
     const p = appState.player;
     if (!p) return;
     const equipCount = Object.values(p.equipment).filter(Boolean).length;
@@ -266,22 +459,13 @@ export function schedulePlayerStateSync(immediate = false) {
     if (localChannel) {
       localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode: p.seatCode, payload: docPayload });
     }
-
-    if (appState.syncMode === 'firebase' && fbDb && fbUser) {
-      try {
-        const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', p.seatCode);
-        await setDoc(pRef, docPayload, { merge: true });
-      } catch (err) {
-        console.warn('Player shard write failed:', err);
-      }
+    if (client) {
+      client.publish(getRoomTopics().playerPrefix + p.seatCode, JSON.stringify(docPayload), { retain: true });
     }
   };
 
-  if (immediate) {
-    execute();
-  } else {
-    playerSyncDebounceTimer = setTimeout(execute, 350);
-  }
+  if (immediate) execute();
+  else playerSyncDebounceTimer = setTimeout(execute, 300);
 }
 
 export async function sendAdminPlayerAction(seatCode, cmdType) {
@@ -291,22 +475,16 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
     showToast('⚠️ 該背號尚未有玩家報到');
     return;
   }
+  const t = getRoomTopics();
 
   if (cmdType === 'RESET') {
     delete appState.remotePlayers[seatCode];
-    if (appState.player && appState.player.seatCode === seatCode) {
-      appState.player = null;
-    }
-    if (localChannel) {
-      localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
-    }
-    if (appState.syncMode === 'firebase' && fbDb && fbUser) {
-      try {
-        const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', seatCode);
-        await deleteDoc(pRef);
-      } catch (err) {
-        console.warn('Delete player doc error:', err);
-      }
+    if (appState.player && appState.player.seatCode === seatCode) appState.player = null;
+    if (localChannel) localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
+    if (client) {
+      // MQTT 沒有「刪除 retained」的語意可以跨裝置保證清除（空訊息即是清除），
+      // 因此送一則空內容的 retained 訊息把該背號抹掉，再送 RESET 指令。
+      client.publish(t.playerPrefix + seatCode, '', { retain: true });
     }
     updateRoomStatusBanner();
     populateSeatDropdown();
@@ -333,19 +511,22 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
   if (localChannel) {
     localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode, payload: patch });
   }
-  if (appState.syncMode === 'firebase' && fbDb && fbUser) {
-    try {
-      const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', seatCode);
-      await updateDoc(pRef, {
-        hp: nextHp,
-        debuffs: nextDebuffs,
-        adminCommandId: cmdId,
-        adminCommandType: cmdType
-      });
-    } catch (err) {
-      console.warn('Admin update player failed:', err);
-    }
+  if (client) {
+    client.publish(t.playerPrefix + seatCode, JSON.stringify(patch), { retain: true });
   }
   showToast(cmdType === 'HEAL' ? `💚 已為 ${seatCode} 補血 +1` : `✨ 已為 ${seatCode} 解毒`);
   refreshAdminMonitorIfOpen();
+}
+
+export function getSyncDiagnostics() {
+  return {
+    mode: appState.syncMode,
+    broker: appState.syncBroker || null,
+    connected: !!client,
+    room: currentRoom,
+    remotePlayers: Object.keys(appState.remotePlayers).length,
+    dealStamp: bestDealStamp,
+    clientId: CLIENT_ID,
+    brokersTried
+  };
 }

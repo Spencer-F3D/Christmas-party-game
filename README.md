@@ -1,8 +1,25 @@
 # 《崑崙迷陣：長生劫》— 40 人實境互動網頁遊戲
 
-> 版本 **V1.0.0（首發修復版）** ／ 純靜態網站、零建置、零後端、可直接跑在 GitHub Pages。
+> 版本 **V1.1.0（MQTT 權威發牌版）** ／ 純靜態網站、零建置、零相依、可直接跑在 GitHub Pages。
 
 這是一個**手機掃碼驅動的實境（LARP）陣營對抗遊戲**。40 位玩家各自用手機加入同一間房，掃描貼在場地各處的實體 QR Code 來探索、解謎、購物、煉藥、互鬥，最後由忠良陣營「破陣」或邪教陣營「弒君」決出勝負。
+
+🌐 **線上直接玩**：<https://spencer-f3d.github.io/Christmas-party-game/>
+
+---
+
+## 0. 三十秒上手（給要接手的人）
+
+```bash
+git clone https://github.com/Spencer-F3D/Christmas-party-game.git
+cd Christmas-party-game
+python -m http.server 8080        # 任何靜態伺服器都行，不能雙擊 index.html
+python tools/check_all.py         # 改任何東西之前先確認環境是綠的
+```
+
+開 <http://127.0.0.1:8080/> → 右上角 **⚙️ 管理員總控台**（密碼 `isvbadmin`）→ `solo` 分頁「單人測試」可免跑場地看完整介面。
+
+**三個最常踩的坑**：`file://` 開不起來（ES module 限制）、手機沒 HTTPS 就沒鏡頭、每場要用**不同房間局號**（見 §2.5）。
 
 ---
 
@@ -45,6 +62,45 @@
 
 預設 40 人配置：皇帝 1、玄甲軍 3、太醫 2、欽天監 2、百草先生 2、影衛 2、民兵 16、方士 1、刺客 3、千機魔匠 2、五毒教主 2、夜鶯 2、隱狼 2。
 （可在 `src/state.js` 的 `roleCounts` 調整，或由管理員總控台即時改。）
+
+### 2.5 發牌與連線（V1.1.0 的核心機制）
+
+這是本專案最需要先理解的一段，因為它決定「40 人到底能不能一起玩」。
+
+**問題**：每台手機各自亂數洗牌，就會得到 40 份不同的「背號 → 職業」對照表。同一張 `PLAYER_07` 背號牌，玩家看到民兵、主持人看到刺客——這不是延遲問題，是**沒有共同的真相**。
+
+**解法（兩層）**：
+
+| 層 | 誰決定 | 何時生效 | 用途 |
+|---|---|---|---|
+| **種子牌**（`applyLocalFallbackDeal`） | 每台手機自己算，但用**同一個種子** | 開頁瞬間 | 讓大家能先報到、先看規則。**沒有戳記**，隨時可被蓋掉 |
+| **權威牌**（`dealRolesAuthoritative`） | 主持人按「重新發牌」 | 主持人按下時 | 蓋上 `dealStamp` 發布全場，**戳記大的勝出** |
+
+種子 = `FNV-1a(房間局號 + 職業配置 + 發牌序號)`，由 `src/seeded.js` 的 `mulberry32` 產生洗牌序列。所以**即使完全斷網，全場仍然對得上牌**——種子牌只是備援，不是權威。
+
+```
+主持人按「🎲 重新發牌」
+   └─ 本機洗一份新牌
+   └─ dealStamp = Date.now() * 1000 + seq     ← seq 保證同毫秒連按也遞增
+   └─ MQTT publish { retain: true }            ← retain 讓後進場者自動補到
+        └─ 全場只接受 dealStamp 更大的一份    ← 連按、雙主持人都會收斂
+```
+
+**傳輸層**：`src/mqttlite.js` 是 247 行、零依賴的 MQTT 3.1.1 用戶端（手寫 WebSocket 封包）。
+代理預設 `wss://broker.emqx.io:8084/mqtt`（公開、免註冊），`src/sync.js` 的 `BROKERS` 有備援清單。全部連不上才降級 `local`（只支援同一台電腦多分頁）。
+
+**兩個實務守則**：
+
+1. **每場用不同房間局號**。局號是唯一的隔離手段；兩場同時開又都用預設 `KL2026`，會互相看到對方的牌。
+2. **公開代理沒有隱私**。任何知道主題規則的人都能訂閱同一個房間。派對用途可接受，正式比賽請自架 broker。
+
+現場想確認狀態，F12 輸入 `__KL.diagnostics()`：
+
+```js
+{ mode: 'mqtt', broker: 'wss://broker.emqx.io:8084/mqtt', connected: true,
+  room: 'KL2026', remotePlayers: 0, dealStamp: 1797089954450001, ... }
+```
+
 
 ### 2.3 七個實體站點（要印出來貼在場地上）
 
@@ -120,18 +176,22 @@ python -m http.server 8080
 │   ├── css/style.css       # 全部樣式（東方玄幻暗金視覺系統，零外部依賴）
 │   └── favicon.svg
 ├── src/                    # ES modules，瀏覽器原生載入，無需打包
-│   ├── main.js             # 入口：initApp + 全域事件委派
+│   ├── main.js             # 入口：initApp + 全域事件委派 + __KL 除錯入口
 │   ├── state.js            # appState 單一狀態物件
 │   ├── data.js             # 職業／站點／考題／商店／合法 QR 令牌
-│   ├── game.js             # 報到、主畫面、探索、行商、解謎、煉藥、破陣
+│   ├── game.js             # 報到、發牌、主畫面、探索、行商、解謎、煉藥、破陣
+│   ├── seeded.js           # 決定性分角（FNV-1a + mulberry32），跨裝置同牌
+│   ├── mqttlite.js         # 零依賴 MQTT 3.1.1 用戶端（WebSocket 手寫封包）
 │   ├── scanner.js          # 雙軌掃描（BarcodeDetector + 純 JS 透視解碼）
 │   ├── qr.js               # 自製 ISO/IEC 18004 編碼器 + 位元組模式解碼器
-│   ├── sync.js             # 同步引擎（Firestore 為主，BroadcastChannel 降級）
+│   ├── sync.js             # 同步引擎（MQTT 為主，BroadcastChannel 降級）
 │   ├── admin.js            # 管理員總控台、列印視圖
 │   ├── ui.js               # toast／獨佔視圖／彈窗
 │   └── version.js          # 版本號單一來源
-├── tools/                  # 開發期工具（Python 3.12，不參與執行期）
-│   ├── check_all.py        # ★ 一鍵跑完下列三項檢查
+├── tools/                  # 開發期工具（不參與執行期）
+│   ├── check_all.py        # ★ 一鍵跑完下面四項（語法 / 識別字 / DOM id / QR）
+│   ├── check_syntax.py     # node --check 每個模組，抓「根本解析不了」的檔案
+│   ├── check-imports.mjs   # import 的具名符號是否真有 export（Node，零相依）
 │   ├── check_modules.py    # 找出「用了但沒宣告」的識別字（ReferenceError 類）
 │   ├── check_dom_ids.py    # 找出 JS 引用但 index.html 沒有的 id
 │   ├── verify_qr.py        # 用 OpenCV 獨立驗證每個 QR 令牌
@@ -139,6 +199,17 @@ python -m http.server 8080
 ├── original/               # 收到的原始單檔，僅供對照，不參與部署
 └── package.json
 ```
+
+### 模組依賴（注意有循環）
+
+```
+main.js ──► game.js ──► sync.js ──► game.js   ← 循環：sync 需要 renderGameView，
+   │           │            │                     game 需要 publishAuthoritativeDeal
+   │           └──► seeded.js        （純函式，無依賴）
+   └──────► sync.js ──► mqttlite.js
+```
+
+`game.js ↔ sync.js` 是**刻意的循環匯入**，在 ES module 下可行：兩邊都只在函式體內互相呼叫，不在模組頂層求值時使用對方。這也是為什麼 `tools/check-imports.mjs` 會用 `esbuild --bundle` 再驗一次——循環匯入一旦在頂層求值就會變成 `undefined`，那時只會看到白屏。
 
 ### 為什麼拆成模組而不是維持單檔
 
@@ -153,18 +224,25 @@ python -m http.server 8080
 ## 6. 品質檢查（每次改動前請先跑）
 
 ```bash
-python tools/check_all.py
+python tools/check_all.py          # 三項靜態檢查
+node tools/check-imports.mjs       # import / export 對不對得上
 ```
 
-三項全過才會印 `ALL CHECKS PASSED`：
+四項全過才算綠的：
 
 | 檢查 | 抓什麼 | 為什麼需要 |
 |---|---|---|
+| `check_syntax.py` | 檔案能不能被解析（`node --check`） | **最容易被忽略的一項。** 語法錯的檔案根本不會執行，而 `check_modules.py`／`check_dom_ids.py` 都只是對文字跑正則，所以照樣會過——瀏覽器只給你一句沒有行號的 `Uncaught SyntaxError` 和一片白屏。V1.1.0 開發中就發生過一次（`sync.js` 一個多餘的 `}`），已做負向測試 |
 | `check_modules.py` | 被賦值／更新但從未宣告的名字 | 這正是 V1.0.0 修掉的 bug 類型。拆模組時遺失了模組級 `let`，只有點下特定按鈕才會 `ReferenceError`，一般載入測試抓不到 |
 | `check_dom_ids.py` | JS 引用但 `index.html` 不存在的 `id` | 拆檔後 markup 與程式可能各自漂移，`getElementById` 只會回 `null`，功能靜默失效 |
 | `verify_qr.py` | 每個 QR 令牌能否被 **OpenCV（獨立解碼器）** 讀出 | 自製編碼器若只「自我相容」於自製解碼器，可能整批印出掃不動的 QR。**必須用外部解碼器驗** |
+| `check-imports.mjs` | 具名 import 是否真有對應 export；有無改名殘骸 | 對不上時瀏覽器只給一句沒有行號的錯誤，整頁白屏 |
 
 `check_modules.py` 已做負向測試（故意刪掉 `let playerSyncDebounceTimer`，確認會被抓到）。
+`check_syntax.py` 同樣做過負向測試（在 `sync.js` 尾端注入一個 `}`，確認 `check_all.py` 會 FAILED）。
+
+> **V1.1.0 修過一次誤報**：`check_modules.py` 曾對 `publish(topic, payloadStr, { retain = false } = {})` 回報 `retain` 未宣告，但那個變數明明宣告得好好的。修的是檢查器的正則，不是原始碼——會誤報的檢查器會訓練人忽略它。
+
 
 ---
 
@@ -173,18 +251,22 @@ python tools/check_all.py
 這些是**現狀事實**，不是待辦事項的猜測：
 
 1. **管理員密碼與破陣真言寫在前端程式碼裡**
-   `src/main.js:268` 的 `isvbadmin`、`src/game.js:458` 的 `168415`（另有測試解鎖碼 `cheatscan` 在 `src/main.js:105`）。任何玩家都可以用 DevTools 看到。
+   `src/main.js` 的 `isvbadmin`、`src/game.js` 的 `168415`（另有測試解鎖碼 `cheatscan`）。任何玩家都可以用 DevTools 看到。
    → 對派對遊戲而言可接受（防君子不防小人）；若要辦正式比賽，需改成後端驗證。
 
-2. **同步需要 Firebase，否則降級為「同機多視窗」**
-   原始檔從未附上 Firebase 設定。沒有設定時 `appState.syncMode` 會是 `local`，靠 `BroadcastChannel` 在**同一台電腦的多個分頁**間同步——這在真實 40 人跨手機場景下**不會**同步。
-   → 要真正 40 人連線，必須在 `index.html` 載入前注入 `__firebase_config`（或改 `src/sync.js` 的初始化）。目前 UI 會誠實顯示「📡 本機多視窗同步」。
+2. **使用公開 MQTT 測試代理，沒有隱私保證**
+   `wss://broker.emqx.io:8084/mqtt` 免費、免註冊，但任何知道主題規則的人都能訂閱同一房間。主題含 `kunlun-maze/v1` 前綴，對派對用途可接受；正式比賽請自架 broker（改 `src/sync.js` 的 `BROKERS` 常數即可）。
+   **房間局號是唯一的隔離手段**：兩場同時開又都用預設 `KL2026`，會互相看到對方的牌。
 
-3. **相機需要 HTTPS**（見 §3）。
+3. **相機需要 HTTPS**（見 §3）。GitHub Pages 自帶 HTTPS，已滿足。
 
 4. **沒有 Service Worker／離線快取**。場地 Wi-Fi 不穩時建議先各自載入完成再開始。
+   斷網時遊戲仍可進行（種子牌保證全場同牌），但報到狀態與主持人指令無法同步。
 
-5. **`original/` 內的單檔仍含上述前端密碼**，且它是壞的（報到會崩潰）。留著只為對照，**不要部署它**。
+5. **代理殘留資料有 6 小時保存期限**（`src/sync.js` 的 `STALE_ROOM_MS`）。
+   公開代理的 retained 訊息會一直留著，若不設期限，隔週再玩時新玩家會拿到上一場的牌。超過 6 小時的房間文件與玩家檔一律視為過期丟棄。
+
+6. **`original/` 內的單檔仍含上述前端密碼**，且它是壞的（報到會崩潰）。留著只為對照，**不要部署它**。
 
 ---
 
@@ -235,16 +317,29 @@ GitHub Pages 會自動重新部署（見 §9）。
 
 1. 讀 `src/data.js`（5 分鐘）—— 職業、站點、考題、商店，遊戲的「資料」全在這。
 2. 讀 `src/game.js` 的 `checkinPlayer` → `renderGameView`（15 分鐘）—— 這是主迴圈。
-3. 跑 `python -m http.server 8080`，用管理員總控台 → `solo` 分頁的單人測試進場（5 分鐘）—— 免跑場地就能看到完整介面。
-4. 跑 `python tools/check_all.py`（2 分鐘）—— 確認你的環境是綠的。
-5. 想改規則？先改 `data.js`，不要改 `game.js` 的邏輯。
+3. 讀 `src/seeded.js` + §2.5（10 分鐘）—— **這是理解「為什麼 40 人能對上牌」的關鍵**，不讀這段會一直懷疑同步壞了。
+4. 跑 `python -m http.server 8080`，用管理員總控台 → `solo` 分頁的單人測試進場（5 分鐘）—— 免跑場地就能看到完整介面。
+5. 跑 `python tools/check_all.py` + `node tools/check-imports.mjs`（2 分鐘）—— 確認你的環境是綠的。
+6. 想改規則？先改 `data.js`，不要改 `game.js` 的邏輯。
 
 ### 常見誤區
 
 - 改完程式沒看到效果 → 瀏覽器快取了 ES module，硬重新整理（Ctrl+Shift+R）。
 - 手機打不開鏡頭 → 幾乎都是 HTTP 而非 HTTPS（§3）。
-- 兩個分頁不同步 → 沒設定 Firebase，`local` 模式只支援**同一台電腦**的多分頁（§7.2）。
+- 兩個分頁不同步 → 看右上角徽章。顯示「📡 本機多視窗同步」代表 MQTT 沒連上，不是牌有問題。
+- 全場職業不一致 → 檢查 `__KL.diagnostics().dealStamp`。戳記不同代表有人在不同的房間／收到不同份牌。
+- 「怎麼有上一場的玩家名字」→ 代理殘留資料，已被 6 小時期限擋掉；若仍出現，代表那筆資料的 `updatedAt` 是新的（有人在跑舊版頁面）。
 - QR 掃不到 → 先跑 `verify_qr.py`；若通過就是列印尺寸／對比度問題，不是編碼問題。
+
+### 交接檢查清單（換人做之前確認）
+
+- [ ] `python tools/check_all.py` 印出 `ALL CHECKS PASSED`
+- [ ] `node tools/check-imports.mjs` 沒有 `MISSING EXPORT`
+- [ ] 開三個分頁：兩個不同房間局號，確認牌不會互相污染
+- [ ] 分頁 A 發牌 → 分頁 B/C 的 `dealStamp` 與皇帝座位一致
+- [ ] 分頁 A 重新發牌 → 已報到的分頁 C 玩家職業跟著換
+- [ ] 實機（手機 + HTTPS）掃一次 `PLAYER_01` QR 能報到
+- [ ] 列印視圖的 QR 用手機原生相機掃得動
 
 ---
 

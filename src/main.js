@@ -1,11 +1,12 @@
 import { appState } from './state.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { checkinPlayer, populateSeatDropdown, pushLog, renderGameView,
-         shuffleAndBindSeatsFromCounts, addInventoryItem, openMerchantModal,
+         applyLocalFallbackDeal, dealRolesAuthoritative, addInventoryItem, openMerchantModal,
          verifyPuzzleAnswer, verifyAltarMantra, executeCraftPotion } from './game.js';
-import { initSyncEngine, subscribeToRoom, pushRoomStateToSync,
-         schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner } from './sync.js';
-import { stopCameraScanner, startCameraScanner, toggleCameraTorch,
+import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
+         schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner,
+         getSyncDiagnostics } from './sync.js';
+import { startCameraScanner, toggleCameraTorch,
          handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
          launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage } from './admin.js';
@@ -25,9 +26,21 @@ function applyVersionBadge() {
 
 function initApp() {
   applyVersionBadge();
-  shuffleAndBindSeatsFromCounts();
+  // 起手先算一份「本機共識牌」：用房間號＋職業配置當種子，
+  // 全場每支手機算出的結果都一樣，所以即使同步還沒接上也能開始報到。
+  // 主持人在總控台按「重新發牌」後，線上權威牌會蓋掉這一份。
+  applyLocalFallbackDeal();
   switchExclusiveView('lobbyView');
   initSyncEngine();
+
+  // 現場除錯用：F12 可查目前連線與發牌狀態，不必翻找 console。
+  // 只暴露唯讀診斷與幾個安全的操作，不暴露可以亂改牌的入口。
+  window.__KL = {
+    state: appState,
+    diagnostics: getSyncDiagnostics,
+    deal: dealRolesAuthoritative,
+    version: APP_VERSION
+  };
 }
 
 document.addEventListener('change', (e) => {
@@ -314,10 +327,12 @@ document.addEventListener('click', (e) => {
         showToast('⚠️ 總人數需介於 6 ～ 40 人之間！');
         return;
       }
-      shuffleAndBindSeatsFromCounts();
-      pushRoomStateToSync();
+      // 權威發牌：本機洗一份新牌 → 蓋戳記 → 發布全場（retained）。
+      const dealt = dealRolesAuthoritative();
       openAdminConsoleModal('roles');
-      showToast(`🎲 已隨機分配 ${stats.total} 個角色至 #01～#${String(stats.total).padStart(2, '0')} 並同步全場！`);
+      if (dealt) {
+        showToast(`🎲 已發牌 ${dealt.total} 人並同步全場（戳記 ${appState.dealStamp}）`);
+      }
     } else if (action === 'set-monitor-filter') {
       appState.monitorFilter = target.dataset.filter || 'all';
       openAdminConsoleModal('monitor');

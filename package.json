@@ -1,12 +1,13 @@
 {
   "name": "kunlun-maze-changshengjie",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "《崑崙迷陣：長生劫》40 人實境互動網頁遊戲（純靜態、零建置）",
+  "description": "《崑崙迷陣：長生劫》40 人實境互動網頁遊戲（純靜態、零建置、MQTT 權威發牌）",
   "scripts": {
     "start": "python -m http.server 8080",
-    "check": "python tools/check_all.py"
+    "check": "python tools/check_all.py",
+    "check:imports": "node tools/check-imports.mjs"
   },
   "repository": {
     "type": "git",

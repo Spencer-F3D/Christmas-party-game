@@ -129,10 +129,22 @@ def declared_names(code: str) -> set:
                 part = part.strip().split(" as ")[-1].strip()
                 if re.fullmatch(r"[A-Za-z_$][\w$]*", part):
                     names.add(part)
-    # function / arrow params
+    # Function / arrow params. A single param may itself be a destructuring
+    # pattern with defaults — `{ retain = false } = {}` — so splitting the
+    # parameter list on commas yields fragments like `{ retain ` that are not
+    # bare identifiers. Peel the braces off first, otherwise a correctly
+    # declared name gets reported as undeclared (a false positive that would
+    # train people to ignore this check).
     for m in re.finditer(r"\(([^()]*)\)\s*(?:=>|\{)", code):
         for part in m.group(1).split(","):
-            part = part.strip().split("=")[0].strip().lstrip(".")
+            part = part.split("=")[0].strip().lstrip(".")
+            # Destructured param: `{ a, b: c }` → keep only the bound names.
+            if part.startswith("{"):
+                for inner in part.strip("{} ").split(","):
+                    inner = inner.strip().split(":")[-1].strip()
+                    if re.fullmatch(r"[A-Za-z_$][\w$]*", inner):
+                        names.add(inner)
+                continue
             if re.fullmatch(r"[A-Za-z_$][\w$]*", part):
                 names.add(part)
     for m in re.finditer(r"(?:^|[,(\s])([A-Za-z_$][\w$]*)\s*=>", code):

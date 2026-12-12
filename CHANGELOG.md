@@ -2,6 +2,92 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.1.0] — 2026-12-12
+
+**MQTT 權威發牌版。** 把傳輸層從 Firebase（從未附設定、因此一直處於降級狀態）換成 **MQTT over WebSocket**，並把分角從「每台手機各自亂數洗牌」改成「主持人發一份牌、全場收斂到同一份」。這兩件事合起來，才讓 40 人跨手機真的能玩。
+
+### 為什麼要改（問題陳述）
+
+1. **舊版根本沒連上網。** 原始檔從未提供 Firebase 設定，`initSyncEngine()` 必然降級為 `local` 模式，只靠 `BroadcastChannel` 在**同一台電腦的多個分頁**間通訊。40 支手機在現場會是 40 個互不相干的世界。
+2. **分角在邏輯上不成立。** 每台手機各自 `Math.random()` 洗牌，就會得到 40 份不同的「背號→職業」對照表。同一張 `PLAYER_07` 背號牌，在玩家手機上是民兵、在主持人手機上可能是刺客。這不是同步問題，是規則本身沒有共同的真相。
+
+### 新增
+
+- **`src/mqttlite.js`（247 行）** — 零依賴的 MQTT 3.1.1 用戶端，直接用 `WebSocket` 手寫封包。
+  只實作本專案需要的 subset：CONNECT／SUBSCRIBE／PUBLISH(QoS 0)／PINGREQ，支援 **retain 旗標**。
+  - 為什麼不用 `mqtt.js`：那會讓「零建置、零相依、直接丟上 GitHub Pages」的前提失效，還多一個 100 KB 的套件要維護。這裡需要的功能不到 250 行。
+  - 代理：`wss://broker.emqx.io:8084/mqtt`（公開、免費、無需註冊），`src/sync.js` 內另有備援代理清單。
+- **`src/seeded.js`（79 行）** — 決定性分角。
+  `FNV-1a` 把「房間局號 + 職業配置 + 發牌序號」壓成種子，`mulberry32` 由種子產生洗牌序列。**同一 seed 在任何裝置上都算出完全相同的牌**，所以即使同步斷線，全場仍然對得上牌。
+- **權威發牌協定** — `publishAuthoritativeDeal()`（`src/sync.js`）／`dealRolesAuthoritative()`（`src/game.js`）。
+  主持人按「重新發牌」→ 本機洗一份新牌 → 蓋上 `dealStamp = Date.now() * 1000 + seq` → 以 `retain: true` 發布。
+  全體裝置只採信 **戳記更大**的那一份（`applyRoomDocData()`），因此：
+  - 後進場的手機一連上就由 retained 訊息拿到同一份牌，不必等主持人再按一次；
+  - 主持人連按兩次，最後一次必然勝出（seq 保證同毫秒內也遞增）；
+  - 兩台主持人同時按，全場仍會收斂到戳記較大的那一份，不會分裂。
+- **舊房間資料自動作廢** — `STALE_ROOM_MS = 6 小時`。
+  公開代理的 retained 訊息會一直留著。若不處理，隔週再玩時，新玩家一開頁就會拿到**上一場的牌**（主持人還沒發牌，全場卻已經有一個別人家的皇帝）與**上一場的已報到名單**。現在 `applyRoomDocData()` 與玩家檔都會檢查 `updatedAt`／`lastSeen`，過期就丟掉並由本機覆蓋。
+- **`__KL` 現場除錯入口** — `window.__KL.state / .diagnostics() / .deal() / .version`。
+  F12 直接看得到連線模式、代理、`dealStamp`、已報到人數，不必翻 console 找 log。
+- **`tools/check-imports.mjs`** — 靜態比對每個 `import { ... }` 是否真有對應 `export`。
+  ES module 的具名匯入對不上時，瀏覽器只給一句 `does not provide an export named 'X'` 且沒有行號，整頁白屏。此腳本支援跨行 import（`main.js` 就是折行的），並會列出「import 了卻沒用到」的改名殘骸。
+
+### 變更
+
+- **`src/sync.js`** 傳輸層由 Firestore 改為 MQTT；`initSyncEngine()` 會依序嘗試代理清單，全部失敗才降級 `local`。UI 徽章會誠實顯示「☁️ 雲端 40 人連線」或「📡 本機多視窗同步」。
+- **`src/sync.js`** `pushRoomStateToSync()` 改為**只在已有戳記時**才附帶 `assignments`。否則某台手機的本機共識牌會被當成權威結果傳出去，蓋掉主持人剛發好的牌。
+- **`src/game.js`** `shuffleAndBindSeatsFromCounts()` 拆成兩個語意明確的函式：
+  - `applyLocalFallbackDeal()` — 開頁時的種子牌，**沒有戳記**，只是讓大家能先報到；
+  - `dealRolesAuthoritative()` — 主持人發牌，**蓋戳記並發布**。
+  民兵天賦也改用 `militiaTalentFor(seatCode, roomId, ...)` 由種子決定，否則「強健 +1 血」在主持人與玩家的畫面上會顯示不同數字。
+- **`src/game.js`** 新增 `applyRemoteAssignments()` 與 `syncPlayerRoleWithAssignment()`：牌被重發時，**已報到的玩家身分會跟著換**（含體力重置與方士的陣眼核心補發）。沒有這一步，先報到的人會一直停在舊職業，主持人發完牌後他的手機看起來像沒反應。
+- **`src/sync.js`** `subscribeToRoom()` 補上 `ensureRoomDocPublished()` 呼叫。這個函式本來就寫好了卻從未被呼叫，等於「誰先開網頁誰當莊」的機制一直沒生效。
+- **`src/admin.js`** 自檢頁的「同步引擎狀態」改為 `describeSyncMode()`。原本只判斷 `syncMode === 'firebase'`，換成 MQTT 後即使雲端連得好好的，自檢頁仍會顯示「本機多機同步」——現場看到這行會直接誤判成連線壞了。
+
+- **`src/state.js`** 新增 `syncDetail`／`syncBroker`／`dealStamp` 三個欄位。
+- `src/version.js` → **V1.1.0**；`package.json` → `1.1.0`。
+
+### 修復（工具鏈）
+
+- **`tools/check_modules.py` 誤報** — 它對 `publish(topic, payloadStr, { retain = false } = {})` 這種「解構參數帶預設值」回報 `retain` 未宣告，但 `retain` 其實宣告得好好的。
+  這是檢查器的正則缺陷（把 `{ retain ` 當成裸識別字）。**修的是工具而不是原始碼** —— 一個會誤報的檢查器會訓練人忽略它，那比沒有檢查器更糟。
+- **`tools/check_syntax.py`（新增）** — 開發本版時，`src/sync.js` 因為一次編輯留下了多餘的 `}`，整頁白屏，但 `check_all.py` **照樣印出 `ALL CHECKS PASSED`**。
+  原因：`check_modules.py` 與 `check_dom_ids.py` 都只是對原始碼文字跑正則，一個解析不了的檔案對它們而言毫無異常。這是工具鏈的真空區，而它剛好是最致命的一類（網站完全不能用）。
+  現在 `check_all.py` 的第一關就是 `node --check` 每個模組，並已做負向測試（注入 `}` → 確認 FAILED）。
+  Node 不在 PATH 時會明確印出 `SKIP — ... This is NOT a pass.`，不會假裝驗證過。
+
+### 修復（換房污染）
+
+- **切換房間局號時沿用舊房間的牌（實測抓到）** — `subscribeToRoom()` 只清了 `remotePlayers` / `roomExistsRemote` / `bestDealStamp`，**沒有清 `appState.dealStamp` 與 `seatAssignments`**。
+  後果有兩個，都嚴重：
+  1. 玩家切到新房間後仍帶著舊房間的職業與戳記，等於「換了場地卻還是上一場的人」；
+  2. `pushRoomStateToSync()` 見到戳記 > 0，就會把**舊房間的牌**當成新房間的權威牌發出去，直接污染整場。
+  修法：換房時一併清空 `dealStamp`、`seatAssignments`、`announcement`，並把已報到的玩家請回大廳重報到（留著他會在新房間出現一個沒有對應牌的身分），然後用含新 `roomId` 的種子重算一份牌。
+  驗證：`KL2026`（皇帝 `PLAYER_20`／`PLAYER_01` = 百草先生）切到 `XMAS2026`（戳記歸零、皇帝 `PLAYER_35`／`PLAYER_01` = 玄甲軍）再切回 `KL2026`（正確取回仍有效的 retained 牌）。
+
+
+### 驗證（瀏覽器實測，非推論）
+
+- **決定性分角**：兩個獨立分頁（不同 `clientId`）各自載入，算出的牌完全一致——皇帝同在 `PLAYER_38`，13 個職業張數與配置逐項吻合。
+- **權威發牌跨裝置**：分頁 1 按下發牌（`dealStamp = 1797089954450001`），分頁 2 經 MQTT 收到同一份牌，皇帝同為 `PLAYER_19`。
+- **retained 訊息**：新開第三個分頁，**無需任何操作**即取得同一份牌（戳記與皇帝位置都相同）——證明後進場補狀態有效。
+- **報到與玩家同步**：分頁 3 以 `PLAYER_01` 報到 → 分頁 2 立即顯示「已報到：1/40 人」、座位標籤變成「已報到：測試玩家A」，且職業一致（`ROLE_SHADOW_GUARD`）。
+- **重發牌後已報到玩家換角**：分頁 1 重新發牌 → 分頁 3 的玩家職業由 `ROLE_SHADOW_GUARD` 自動換成 `ROLE_HERBALIST`，體力重置為滿，畫面同步更新。
+- **過期房間資料**：餵入一份 `updatedAt` 為 12 小時前、含 `PLAYER_01: ROLE_EMPEROR` 的舊房間文件 → 被正確丟棄（座位仍是原值、戳記未變、橫幅回到「自由入陣中」）。
+- **換房隔離**：`KL2026` → `XMAS2026` → 回 `KL2026`。切換後戳記歸零、已報到清單清空、牌依新 `roomId` 重算（皇帝由 `PLAYER_20` 變 `PLAYER_35`）；切回原房間時正確取回仍有效的 retained 牌。
+- **主線全流程**（同一個瀏覽器 session 連續執行，全程 0 console error）：主持人發牌 → 報到（`PLAYER_01` 民兵、7/7 體力、天賦「強健」、`equipment` 四個欄位齊全）→ 探索 ×6 → 行商開店 → 四個殘碑依真實答案全部解出（`puzzlesSolved` 四項皆 true）→ 陣眼錯真言被拒（`⚠️ 真言有誤`，未誤判勝負）→ 掃回陣眼輸入 `168415` → `🏆 長生陣破・天地清明！`。
+- **管理員與列印**：總控台開啟、四個分頁（`roles`/`monitor`/`solo`/`tools`）切換、全介面自檢（35 個按鈕 / 45 個處理器 / **0 個未綁定**）、40 張玩家背號 QR 與 7 張站點 QR 皆完成渲染。
+- **靜態檢查**：`ALL CHECKS PASSED`（13 檔語法 / 12 模組 / 53 個 id 引用 / 12 個 QR 令牌）；`node tools/check-imports.mjs` 通過；`esbuild --bundle` 能完整解析整棵依賴樹（含 `game.js ↔ sync.js` 的循環匯入）。
+- **負向測試**：對 `sync.js` 注入多餘 `}` → `check_all.py` 正確 FAILED；對 `check_modules.py` 移除 `let playerSyncDebounceTimer` → 正確被抓出。
+
+### 已知限制（現狀事實）
+
+- 使用**公開測試代理**（`broker.emqx.io`）。它不需要註冊，但也**沒有隱私保證**：任何知道主題規則的人都能訂閱同一個房間。主題含 `kunlun-maze/v1` 前綴，對派對用途可接受；正式比賽請自架 broker（換 `BROKERS` 常數即可）。
+- 房間局號是唯一的隔離手段。兩場同時開、且用了同一個局號（例如都用預設 `KL2026`），會互相看到對方的牌。**每場請用不同局號。**
+- 管理員密碼 `isvbadmin`、破陣真言 `168415`、測試解鎖碼 `cheatscan` 仍寫在前端，DevTools 可見（防君子不防小人）。
+- 相機 `getUserMedia` 需 HTTPS 或 localhost；GitHub Pages 自帶 HTTPS，已滿足。
+- 無 Service Worker／離線快取。場地 Wi-Fi 不穩時，建議全部裝置先載入完成再開場。
+
 ## [V1.0.0] — 2026-12-12
 
 首發修復版。從使用者提供的單一 HTML 檔（155 KB，含 3664 行內嵌 JS）整理為可維護的靜態網站。

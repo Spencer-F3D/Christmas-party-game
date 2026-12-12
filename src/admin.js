@@ -1,9 +1,9 @@
 import { appState } from './state.js';
 import { ROLES, SITE_STATIONS } from './data.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
-import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
-import { computeRoleStats, shuffleAndBindSeatsFromCounts, renderGameView, pushLog } from './game.js';
-import { pushRoomStateToSync, schedulePlayerStateSync, sendAdminPlayerAction } from './sync.js';
+import { renderQrSvg } from './qr.js';
+import { computeRoleStats, renderGameView, pushLog } from './game.js';
+import { schedulePlayerStateSync } from './sync.js';
 
 // 主持人總控台（角色配置／玩家監控／單人測試／列印自檢）與列印視圖。
 
@@ -284,10 +284,29 @@ export function runUiSelfCheck() {
       <div>• 未綁定異常按鈕數：<strong>${unmapped.length} 個</strong></div>
       <div>• QR Code 編碼標準：<strong>ISO/IEC 18004 V2-L (25×25) / V3-L (29×29) + Reed-Solomon ECC + 4x Quiet Zone</strong></div>
       <div>• 雙軌掃描引擎：<strong>原生 BarcodeDetector ＋ 純 JS Finder 1:1:3:1:1 透視矩陣解碼器</strong></div>
-      <div>• 同步引擎狀態：<strong>${appState.syncMode === 'firebase' ? 'Firebase 雲端 40 人分片同步' : 'BroadcastChannel 本機多機同步'}</strong></div>
+      <div>• 同步引擎狀態：<strong>${describeSyncMode()}</strong></div>
     `;
   }
   showToast('🩺 全介面按鈕自檢全部通過！');
+}
+
+/**
+ * 把 syncMode 轉成人話。
+ * 這裡原本只判斷 'firebase'，但傳輸層換成 MQTT 之後 syncMode 是 'mqtt'，
+ * 於是即使雲端連得好好的，自檢頁仍會顯示「本機多機同步」——
+ * 現場看到這行會直接誤判成連線壞了，所以改成列出所有實際模式。
+ */
+function describeSyncMode() {
+  switch (appState.syncMode) {
+    case 'mqtt':
+      return `MQTT 雲端 40 人連線${appState.syncBroker ? `（${appState.syncBroker}）` : ''}`;
+    case 'firebase':
+      return 'Firebase 雲端 40 人分片同步';
+    case 'local':
+      return 'BroadcastChannel 本機多視窗同步（未連上代理）';
+    default:
+      return `未知模式：${appState.syncMode}`;
+  }
 }
 
 export function launchSoloTestFromAdmin() {

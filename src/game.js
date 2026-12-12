@@ -1,7 +1,8 @@
 import { appState } from './state.js';
 import { ROLES, MILITIA_TALENTS, FOUR_SYMBOL_PUZZLES, SHOP_CATALOG } from './data.js';
-import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
-import { subscribeToRoom, schedulePlayerStateSync } from './sync.js';
+import { showToast, openModal, switchExclusiveView } from './ui.js';
+import { subscribeToRoom, schedulePlayerStateSync, publishAuthoritativeDeal } from './sync.js';
+import { dealSeats, militiaTalentFor } from './seeded.js';
 
 // 核心玩法：報到分角、主畫面渲染、探索、行商、殘碑考題、煉藥與破陣。
 
@@ -15,27 +16,130 @@ export function computeRoleStats(countsObj = appState.roleCounts) {
   return { good, evil, total: good + evil };
 }
 
-export function shuffleAndBindSeatsFromCounts() {
+/** 依目前職業配置堆出牌堆（順序固定，洗牌交給呼叫端）。 */
+function buildDeckFromCounts() {
   const deck = [];
-  Object.entries(appState.roleCounts).forEach(([roleId, count]) => {
-    const n = Math.max(0, parseInt(count, 10) || 0);
+  Object.keys(appState.roleCounts).sort().forEach(roleId => {
+    const n = Math.max(0, parseInt(appState.roleCounts[roleId], 10) || 0);
     for (let i = 0; i < n; i++) deck.push(roleId);
   });
+  return deck;
+}
 
-  const count = Math.min(40, deck.length);
+/**
+ * 本機共識發牌（無主持人時的起手式）。
+ *
+ * 用「種子」而不是 Math.random：房間號 + 職業配置相同，任何裝置算出的
+ * 背號→職業對照表就完全相同。所以就算同步伺服器連不上，全場 40 支手機
+ * 仍然對得上牌，不會出現同一張背號牌在不同手機代表不同職業的死局。
+ * 這份牌沒有戳記（stamp = 0），因此一旦線上出現主持人發的牌（stamp > 0），
+ * 就會無條件被覆蓋——本機共識只是備援，不是權威。
+ */
+export function applyLocalFallbackDeal() {
+  const { assignments, total } = dealSeats(appState.roomId, appState.roleCounts, 0, 40);
+  appState.seatAssignments = assignments;
+  appState.totalPlayers = total;
+  populateSeatDropdown();
+}
+
+/**
+ * 主持人發牌：本機產生一份新牌，蓋上時間戳後發布到房間。
+ * 全體裝置只採信「戳記更大」的那份，所以就算兩台主持人同時按，
+ * 最後也會收斂到同一份（後按的那份）。
+ */
+export function dealRolesAuthoritative() {
+  const stats = computeRoleStats();
+  if (stats.total < 6 || stats.total > 40) {
+    showToast('⚠️ 總人數需介於 6 ～ 40 人之間！');
+    return null;
+  }
+
+  const deck = buildDeckFromCounts();
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
 
-  const nextAssignments = {};
+  const count = Math.min(40, deck.length);
+  const assignments = {};
   for (let i = 1; i <= count; i++) {
-    const seatCode = `PLAYER_${String(i).padStart(2, '0')}`;
-    nextAssignments[seatCode] = deck[i - 1];
+    assignments[`PLAYER_${String(i).padStart(2, '0')}`] = deck[i - 1];
   }
+
+  appState.seatAssignments = assignments;
   appState.totalPlayers = count;
-  appState.seatAssignments = nextAssignments;
   populateSeatDropdown();
+
+  publishAuthoritativeDeal(assignments, count);
+  return { assignments, total: count };
+}
+
+/**
+ * 收到線上發牌結果時套用。
+ * 這是全場唯一的權威來源：戳記比目前大的那份才生效，
+ * 因此晚進場的手機（靠 retained 訊息）與已經在玩的手機會拿到同一份牌。
+ */
+export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0) {
+  if (!assignments || typeof assignments !== 'object') return;
+
+  const next = {};
+  Object.keys(assignments).forEach(seatCode => {
+    const roleId = assignments[seatCode];
+    // 只收已知職業，避免舊版／壞資料讓整場顯示成羅民兵。
+    if (typeof roleId === 'string' && ROLES[roleId]) next[seatCode] = roleId;
+  });
+  if (Object.keys(next).length === 0) return;
+
+  appState.seatAssignments = next;
+  if (typeof totalPlayers === 'number' && totalPlayers > 0) {
+    appState.totalPlayers = Math.min(40, totalPlayers);
+  }
+  if (dealStamp) appState.dealStamp = dealStamp;
+
+  populateSeatDropdown();
+  syncPlayerRoleWithAssignment();
+}
+
+/**
+ * 如果玩家已經報到，而牌被重新發過，就把他的職業換成新的那份。
+ * 沒有這一步，先報到的人會一直停在舊職業（或臨時民兵），
+ * 主持人發完牌後他的手機看起來像沒反應。
+ */
+function syncPlayerRoleWithAssignment() {
+  const p = appState.player;
+  if (!p) return;
+  const nextRoleId = appState.seatAssignments[p.seatCode];
+  if (!nextRoleId || nextRoleId === p.roleId) return;
+
+  const role = ROLES[nextRoleId];
+  if (!role) return;
+
+  p.roleId = role.id;
+  let maxHp = role.maxHp;
+  let talent = null;
+  if (role.id === 'ROLE_MILITIA') {
+    talent = militiaTalentFor(p.seatCode, appState.roomId, MILITIA_TALENTS);
+    if (talent.includes('強健')) maxHp += 1;
+  }
+  p.talent = talent;
+  p.maxHp = maxHp;
+  p.hp = maxHp;
+
+  if (role.id === 'ROLE_FANGSHI' && !p.inventory.some(it => it.id === 'altar_core')) {
+    p.inventory.push({
+      id: 'altar_core',
+      name: '🔮 崑崙陣眼核心',
+      category: 'key',
+      price: 0,
+      qty: 1,
+      desc: '破除八門長生陣不可或缺的核心法器！'
+    });
+  }
+
+  pushLog(`🔄 主持人已重新發牌，你的身分更新為「${role.name}」。`);
+  showToast(`🎴 你的身分已更新：${role.icon} ${role.name}`);
+  renderGameView();
+  schedulePlayerStateSync(true);
 }
 
 export function populateSeatDropdown() {
@@ -86,7 +190,9 @@ export function checkinPlayer(seatCodeOverride = null) {
   let maxHp = role.maxHp;
   let talent = null;
   if (role.id === 'ROLE_MILITIA') {
-    talent = MILITIA_TALENTS[Math.floor(Math.random() * MILITIA_TALENTS.length)];
+    // 天賦也必須跨裝置一致：用「房間＋背號」當種子，而不是 Math.random，
+    // 否則主持人與玩家看到的天賦會不同（強健 +1 血在兩邊顯示不同就是 bug）。
+    talent = militiaTalentFor(seatCode, appState.roomId, MILITIA_TALENTS);
     if (talent.includes('強健')) maxHp += 1;
   }
 

@@ -5,6 +5,11 @@ export const appState = {
   roomId: 'KL2026',
   roomExistsRemote: false,
   syncMode: 'local',
+  syncDetail: '',
+  syncBroker: '',
+  // 線上發牌的戳記。全體裝置只採信比目前更大的戳記，
+  // 因此主持人重發牌時，舊牌自然被新牌取代。
+  dealStamp: 0,
   announcement: '',
   totalPlayers: 40,
   playerQrRange: 'all',
