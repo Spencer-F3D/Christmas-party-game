@@ -4,11 +4,12 @@
     python tools/check_all.py
 
 Exit code 0 means the tree is internally consistent. Run this before every
-commit — it catches the four ways the module split can silently break:
+commit — it catches the five ways the module split can silently break:
   1. a file that does not parse (blank page, no line number in the UI)
   2. an undeclared identifier (the checkinPlayer ReferenceError class)
   3. a DOM id referenced by JS but missing from index.html
-  4. a QR token that a real ISO decoder cannot read
+  4. a version number that disagrees across the three files
+  5. a QR token that a real ISO decoder cannot read
 """
 import subprocess
 import sys
@@ -21,6 +22,7 @@ STEPS = [
     ("module syntax (must parse)", [sys.executable, str(TOOLS / "check_syntax.py")]),
     ("module identifiers", [sys.executable, str(TOOLS / "check_modules.py")]),
     ("DOM id wiring", [sys.executable, str(TOOLS / "check_dom_ids.py")]),
+    ("version consistency", [sys.executable, str(TOOLS / "check_version.py")]),
     ("QR codes (independent decoder)",
      [sys.executable, str(TOOLS / "verify_qr.py"), str(ROOT), str(ROOT / "build" / "qrpng")]),
 ]

@@ -207,11 +207,12 @@ python -m http.server 8080
 │   ├── ui.js               # toast／獨佔視圖／彈窗
 │   └── version.js          # 版本號單一來源
 ├── tools/                  # 開發期工具（不參與執行期）
-│   ├── check_all.py        # ★ 一鍵跑完下面四項（語法 / 識別字 / DOM id / QR）
+│   ├── check_all.py        # ★ 一鍵跑完下面五項（語法 / 識別字 / DOM id / 版本 / QR）
 │   ├── check_syntax.py     # node --check 每個模組，抓「根本解析不了」的檔案
 │   ├── check-imports.mjs   # import 的具名符號是否真有 export（Node，零相依）
 │   ├── check_modules.py    # 找出「用了但沒宣告」的識別字（ReferenceError 類）
 │   ├── check_dom_ids.py    # 找出 JS 引用但 index.html 沒有的 id
+│   ├── check_version.py    # 版本號三處（version.js / package.json / CHANGELOG）是否一致
 │   ├── verify_qr.py        # 用 OpenCV 獨立驗證每個 QR 令牌
 │   └── build_src.py        # 一次性：從原始單檔切出 src/（保留可追溯性）
 ├── original/               # 收到的原始單檔，僅供對照，不參與部署
@@ -242,22 +243,24 @@ main.js ──► game.js ──► sync.js ──► game.js   ← 循環：syn
 ## 6. 品質檢查（每次改動前請先跑）
 
 ```bash
-python tools/check_all.py          # 三項靜態檢查
+python tools/check_all.py          # 四項靜態檢查（含版本號一致性）
 node tools/check-imports.mjs       # import / export 對不對得上
 ```
 
-四項全過才算綠的：
+全過才算綠的：
 
 | 檢查 | 抓什麼 | 為什麼需要 |
 |---|---|---|
 | `check_syntax.py` | 檔案能不能被解析（`node --check`） | **最容易被忽略的一項。** 語法錯的檔案根本不會執行，而 `check_modules.py`／`check_dom_ids.py` 都只是對文字跑正則，所以照樣會過——瀏覽器只給你一句沒有行號的 `Uncaught SyntaxError` 和一片白屏。V1.1.0 開發中就發生過一次（`sync.js` 一個多餘的 `}`），已做負向測試 |
 | `check_modules.py` | 被賦值／更新但從未宣告的名字 | 這正是 V1.0.0 修掉的 bug 類型。拆模組時遺失了模組級 `let`，只有點下特定按鈕才會 `ReferenceError`，一般載入測試抓不到 |
 | `check_dom_ids.py` | JS 引用但 `index.html` 不存在的 `id` | 拆檔後 markup 與程式可能各自漂移，`getElementById` 只會回 `null`，功能靜默失效 |
+| `check_version.py` | `src/version.js`、`package.json`、`CHANGELOG.md` 三處版本號是否一致 | README §8 要求三處同步，但先前沒有任何東西在管。畫面徽章讀 `version.js`，最容易漏改的就是它——玩家看到 V1.1.0、程式其實已經不同版。已做負向測試 |
 | `verify_qr.py` | 每個 QR 令牌能否被 **OpenCV（獨立解碼器）** 讀出 | 自製編碼器若只「自我相容」於自製解碼器，可能整批印出掃不動的 QR。**必須用外部解碼器驗** |
 | `check-imports.mjs` | 具名 import 是否真有對應 export；有無改名殘骸 | 對不上時瀏覽器只給一句沒有行號的錯誤，整頁白屏 |
 
 `check_modules.py` 已做負向測試（故意刪掉 `let playerSyncDebounceTimer`，確認會被抓到）。
 `check_syntax.py` 同樣做過負向測試（在 `sync.js` 尾端注入一個 `}`，確認 `check_all.py` 會 FAILED）。
+`check_version.py` 也做過負向測試（把 `package.json` 改成 `1.2.0`，確認回報不一致且 exit 1）。
 
 > **V1.1.0 修過一次誤報**：`check_modules.py` 曾對 `publish(topic, payloadStr, { retain = false } = {})` 回報 `retain` 未宣告，但那個變數明明宣告得好好的。修的是檢查器的正則，不是原始碼——會誤報的檢查器會訓練人忽略它。
 
