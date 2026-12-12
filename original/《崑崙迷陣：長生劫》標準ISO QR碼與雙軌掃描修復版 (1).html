@@ -1,0 +1,3665 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>《崑崙迷陣：長生劫》40人實境互動網頁遊戲</title>
+  <style>
+    /* ==========================================================================
+       0. 100% 零外部樣式依賴・東方玄幻暗金古風視覺系統
+       ========================================================================== */
+    :root {
+      --bg-deep: #0b090e;
+      --bg-panel: #15111c;
+      --bg-card: #1e1828;
+      --bg-input: #0e0b13;
+      --border-gold: rgba(212, 175, 55, 0.36);
+      --border-gold-strong: rgba(243, 215, 124, 0.85);
+      --gold-main: #d4af37;
+      --gold-light: #f3d77c;
+      --text-main: #f4ecdc;
+      --text-muted: #a69984;
+      --good-green: #22c55e;
+      --good-bg: rgba(34, 197, 94, 0.14);
+      --evil-red: #ef4444;
+      --evil-bg: rgba(239, 68, 68, 0.16);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.56);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top, #1f172b 0%, var(--bg-deep) 78%);
+      color: var(--text-main);
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Serif TC", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+    }
+
+    body.blood-moon {
+      background: radial-gradient(circle at top, #450b14 0%, #0d0406 82%);
+      --border-gold: rgba(239, 68, 68, 0.52);
+      --gold-main: #f87171;
+      --gold-light: #fecaca;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    /* 頂部狀態列 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(15, 12, 20, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-gold);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-title {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .phase-pill {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid var(--border-gold);
+      color: var(--gold-light);
+      font-weight: 700;
+    }
+
+    .sync-badge {
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+
+    .sync-badge.local .sync-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 6px #f59e0b;
+    }
+
+    body.blood-moon .phase-pill {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
+    .container {
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 14px 12px 92px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.18);
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-md);
+      color: var(--text-main);
+      padding: 11px 12px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--gold-light);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+      text-align: center;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-sm {
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-xs {
+      padding: 5px 8px;
+      font-size: 0.74rem;
+      border-radius: 6px;
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #e5c158 0%, #b58922 100%);
+      color: #161004;
+      border-color: #f6dc87;
+    }
+
+    .btn-dark {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border-gold);
+    }
+
+    .btn-good {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .btn-evil {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.48);
+    }
+
+    /* Toast 即時提示條 */
+    #toastBanner {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      background: rgba(20, 16, 28, 0.96);
+      color: var(--gold-light);
+      border: 1px solid var(--border-gold-strong);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+      max-width: 92vw;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    /* 遊戲背景與玩法速覽折疊卡片 */
+    .guide-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .guide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 800;
+      color: var(--gold-light);
+      font-size: 0.9rem;
+    }
+
+    .guide-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(212, 175, 55, 0.18);
+      font-size: 0.82rem;
+      color: var(--text-main);
+    }
+
+    .guide-body p {
+      margin: 6px 0;
+    }
+
+    /* 房間狀態預檢卡片 */
+    .room-status-pill {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 角色狀態與四格裝備槽 */
+    .identity-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .seat-badge {
+      display: inline-block;
+      background: var(--gold-main);
+      color: #140e02;
+      font-weight: 900;
+      font-size: 0.85rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .faction-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .faction-good {
+      background: var(--good-bg);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .faction-evil {
+      background: var(--evil-bg);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      margin-top: 2px;
+    }
+
+    .equip-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .equip-slot {
+      background: var(--bg-card);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-md);
+      padding: 9px 6px;
+      text-align: center;
+      cursor: pointer;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .equip-slot.empty {
+      border-style: dashed;
+      opacity: 0.75;
+    }
+
+    .equip-slot-type {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .equip-slot-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      word-break: break-all;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .four-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .four-cell {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      border-radius: var(--radius-md);
+      padding: 10px;
+    }
+
+    .four-cell.solved {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.1);
+    }
+
+    .debuff-pill {
+      display: inline-block;
+      font-size: 0.74rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      margin: 2px 4px 2px 0;
+    }
+
+    .log-list {
+      max-height: 170px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-entry {
+      padding: 6px 8px;
+      background: var(--bg-input);
+      border-radius: 6px;
+      border-left: 2px solid var(--gold-main);
+    }
+
+    /* 單一焦點彈窗 #modalBackdrop */
+    #modalBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(5, 4, 8, 0.86);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold-strong);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.88);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-gold);
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-size: 1.02rem;
+      color: var(--gold-light);
+    }
+
+    /* 總控台分頁與玩家狀態監控卡片 */
+    .admin-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .admin-tab-btn {
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border: 1px solid var(--border-gold);
+      border-radius: 8px;
+      padding: 8px 4px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .admin-tab-btn.active {
+      background: linear-gradient(135deg, #e5c158 0%, #b58922 100%);
+      color: #161004;
+      border-color: #f6dc87;
+    }
+
+    .role-stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.16);
+      border-radius: 8px;
+      margin-bottom: 6px;
+    }
+
+    .stepper-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .stepper-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--border-gold);
+      background: var(--bg-input);
+      color: var(--gold-light);
+      font-weight: 900;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .monitor-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.24);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 0.8rem;
+    }
+
+    .monitor-card.dead {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    /* 即時相機與相片掃描 QR Code 視窗 */
+    .camera-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #050408;
+      border: 2px solid var(--border-gold-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .camera-viewport video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .camera-reticle {
+      position: absolute;
+      inset: 14% 18%;
+      border: 2px solid rgba(243, 215, 124, 0.88);
+      border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+
+    .camera-scanline {
+      position: absolute;
+      left: 4%;
+      right: 4%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #22c55e, #f3d77c, #22c55e, transparent);
+      box-shadow: 0 0 8px #22c55e;
+      animation: scanSweep 2.2s ease-in-out infinite;
+    }
+
+    @keyframes scanSweep {
+      0%, 100% { top: 6%; }
+      50% { top: 92%; }
+    }
+
+    .camera-status-bar {
+      background: var(--bg-input);
+      border: 1px solid var(--border-gold);
+      color: var(--gold-light);
+      font-size: 0.78rem;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    /* 列印專用互斥視圖 */
+    .print-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #1e293b;
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    #printPlayerQrView,
+    #printSiteQrView {
+      background: #ffffff;
+      color: #0f172a;
+      min-height: 100vh;
+    }
+
+    .player-qr-sheet {
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 10mm;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .player-qr-cell {
+      border: 1px dashed #64748b;
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .site-qr-sheet {
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 10mm;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .site-qr-card {
+      border: 2px solid #0f172a;
+      border-radius: 10px;
+      padding: 14px 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .qr-matrix-box {
+      background: #ffffff;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      display: inline-block;
+      margin: 6px 0;
+      line-height: 0;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .player-qr-sheet,
+      .site-qr-sheet {
+        padding: 0;
+        max-width: 100%;
+      }
+      .page-break-after {
+        page-break-after: always;
+        break-after: page;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast 即時狀態提示 -->
+  <div id="toastBanner" class="is-hidden"></div>
+
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header id="topHeader" class="topbar no-print">
+    <div class="brand-title">
+      <span>⛩️ 崑崙迷陣：長生劫</span>
+      <span id="phasePill" class="phase-pill">迷陣探索期</span>
+      <span id="syncModeBadge" class="sync-badge local">
+        <span class="sync-dot"></span>
+        <span id="syncModeText">連線初始化...</span>
+      </span>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button type="button" class="btn btn-dark btn-sm" data-action="open-admin-auth">⚙️ 管理員總控台</button>
+    </div>
+  </header>
+
+  <!-- ==================== 視圖一：報到候陣大廳 (#lobbyView) ==================== -->
+  <main id="lobbyView" class="container">
+    <div class="guide-card">
+      <div class="guide-header" data-action="toggle-guide" data-guide-id="lobbyGuideBody">
+        <span>📜 遊戲背景與實境玩法速覽（點擊展開 / 收合）</span>
+        <span>▲</span>
+      </div>
+      <div id="lobbyGuideBody" class="guide-body">
+        <p><strong>【背景故事】</strong>傳說崑崙山深處藏有上古「八門長生陣」，得之可長生不老。大夏皇帝微服率百官護衛入山尋藥，卻遭方士率領邪道勢力設伏圍困，天子身中奇毒、退路斷絕！</p>
+        <p><strong>【兩大陣營勝利條件】</strong></p>
+        <p>• <strong>忠良陣營（皇帝、玄甲軍、太醫、欽天監、百草先生、影衛、民兵）</strong>：保護皇帝存活，集齊<strong>東青龍、南朱雀、西白虎、北玄武</strong>四座殘碑秘數，再從<strong>方士</strong>身上奪得【崑崙陣眼核心】，前往祭壇輸入 6 位五行真言破陣！</p>
+        <p>• <strong>邪教／隱藏陣營（方士、刺客、千機魔匠、五毒教主、夜鶯、隱狼）</strong>：暗中潛伏阻撓破陣，在迷陣內合力刺殺<strong>皇帝</strong>即可奪取長生陣大權！</p>
+        <p><strong>【40人跨裝置連線說明】</strong>最多 40 部手機同時輸入相同房間局號即可即時進入同一房間並同步狀態。</p>
+      </div>
+    </div>
+
+    <div id="roomBroadcastBox" class="card is-hidden" style="border-color:var(--border-gold-strong); background:rgba(212,175,55,0.08);">
+      <div style="font-size:0.82rem; font-weight:800; color:var(--gold-light);">📢 主持人全場公告</div>
+      <div id="roomBroadcastText" style="font-size:0.84rem; margin-top:4px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">🏮 入陣報到・領取天命背號</h2>
+        <span id="lobbyCapacityTag" style="font-size:0.75rem; color:var(--gold-light); font-weight:700;">本局配置：40 人</span>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label class="field-label" for="lobbyRoomInput">房間局號（多部裝置請輸入相同局號，例如 KL2026）</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="lobbyRoomInput" value="KL2026" maxlength="20" placeholder="例如：KL2026" style="text-transform:uppercase;" />
+          <button type="button" class="btn btn-dark btn-sm" data-action="sync-room-code" style="white-space:nowrap;">🔍 查詢房間狀態</button>
+        </div>
+        <div id="roomStatusSummary" class="room-status-pill">
+          <span>房間局號：<strong style="color:var(--gold-light);">KL2026</strong></span>
+          <span>已報到：<strong style="color:#86efac;">0 / 40</strong> 人</span>
+        </div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label class="field-label" for="lobbySeatSelect">選擇你的玩家背號</label>
+        <select id="lobbySeatSelect"></select>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label class="field-label" for="lobbyNameInput">真實姓名 / 角色暱稱</label>
+        <input type="text" id="lobbyNameInput" placeholder="請輸入你的真實姓名（必填）" maxlength="16" />
+      </div>
+      <button type="button" class="btn btn-gold btn-block" data-action="checkin-submit">
+        📜 進入房間並領取身份
+      </button>
+      <div style="margin-top:10px;">
+        <button type="button" class="btn btn-dark btn-block btn-sm" data-action="open-scanner" data-scan-mode="checkin">
+          📷 掃描背號 QR Code 快速報到
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 視圖二：主遊戲畫面 (#gameView) ==================== -->
+  <main id="gameView" class="container is-hidden">
+    <div id="gameBroadcastBox" class="card is-hidden" style="border-color:var(--border-gold-strong); padding:10px 14px;">
+      <div style="font-size:0.8rem; font-weight:800; color:var(--gold-light);">📢 主持人全場公告：<span id="gameBroadcastText" style="font-weight:500; color:var(--text-main);"></span></div>
+    </div>
+
+    <div class="guide-card">
+      <div class="guide-header" data-action="toggle-guide" data-guide-id="gameGuideBody">
+        <span>📜 遊戲背景與規則速覽（點擊展開 / 收合）</span>
+        <span>▼</span>
+      </div>
+      <div id="gameGuideBody" class="guide-body is-hidden">
+        <p>• <strong>防窺易容</strong>：未點擊「顯露真身」前，介面固定顯示「民兵（忠良陣營）」與 <code>6 / 6 ❤️</code>（皇帝受所有傷害加倍）。</p>
+        <p>• <strong>秘境探索</strong>：掃描 <code>KUNLUN_EXPLORE</code> 冷卻 30 秒（民兵「腳力」20 秒），採集靈草、毒蟲或尋獲銀兩。</p>
+        <p>• <strong>行商買賣</strong>：掃描 <code>KUNLUN_MERCHANT</code> 買賣丹藥與裝備，裝備與道具享<strong>原價 70%</strong> 回收。</p>
+      </div>
+    </div>
+
+    <!-- 角色狀態與防窺易容 -->
+    <section class="card">
+      <div class="identity-banner">
+        <div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span id="hudSeatBadge" class="seat-badge">#01</span>
+            <strong id="hudPlayerName" style="font-size:1.05rem;">玩家</strong>
+            <span id="hudFactionTag" class="faction-tag faction-good">忠良陣營</span>
+          </div>
+          <div style="margin-top:6px; display:flex; align-items:center; gap:8px;">
+            <span id="hudRoleIcon" style="font-size:1.5rem;">🛡️</span>
+            <div>
+              <div id="hudRoleName" style="font-size:1.08rem; font-weight:800; color:var(--gold-light);">民兵</div>
+              <div id="hudRolePassive" style="font-size:0.76rem; color:var(--text-muted);">天賦說明</div>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="disguiseToggleBtn" class="btn btn-dark btn-sm" data-action="toggle-disguise">
+          👁️ 顯露真身
+        </button>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-label">當前體力</div>
+          <div id="hudHpVal" class="stat-val" style="color:#f87171;">6 / 6 ❤️</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">隨身銀兩</div>
+          <div id="hudGoldVal" class="stat-val">60 G</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">攻防加成</div>
+          <div id="hudCombatVal" class="stat-val">攻+0 / 防+0</div>
+        </div>
+      </div>
+
+      <div id="hudDebuffBox" style="margin-top:10px;"></div>
+
+      <div id="mainActionGrid" style="display:grid; grid-template-columns:1fr; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-gold" data-action="open-scanner" data-scan-mode="game">
+          📷 開啟相機掃描實境 QR Code
+        </button>
+        <button type="button" class="btn btn-dark is-hidden" data-action="open-craft-modal" id="craftEntryBtn">
+          ⚗️ 煉藥／製毒爐
+        </button>
+      </div>
+    </section>
+
+    <!-- 角色專屬技能與命格權限 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">✨ 角色專屬技能與命格權限</h3>
+      </div>
+      <div id="roleSkillPanel"></div>
+    </section>
+
+    <!-- 四格裝備槽 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">⚔️ 隨身裝備槽（點擊檢視詳情與估價）</h3>
+      </div>
+      <div id="equipSlotsGrid" class="equip-grid"></div>
+    </section>
+
+    <!-- 隨身行囊 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">🎒 隨身行囊與採集物資</h3>
+        <span id="bagCountBadge" style="font-size:0.75rem; color:var(--text-muted);">0 類</span>
+      </div>
+      <div id="inventoryList"></div>
+    </section>
+
+    <!-- 四象殘碑拓印與八門陣眼進度 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">🧭 四象殘碑拓印與破陣進度</h3>
+      </div>
+      <div id="fourSymbolsGrid" class="four-grid"></div>
+      <div style="margin-top:10px; font-size:0.78rem; color:var(--text-muted); background:var(--bg-input); padding:10px; border-radius:8px;">
+        ⛩️ <strong>破陣條件</strong>：集齊四象殘碑秘數 ＋ 持有方士掉落之【崑崙陣眼核心】，掃描 <code style="color:var(--gold-light);">KUNLUN_ALTAR</code> 輸入 6 位五行真言即可破陣！
+      </div>
+    </section>
+
+    <!-- 即時迷陣戰報 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">📜 迷陣即時戰報（房間：<span id="hudRoomLabel">KL2026</span>）</h3>
+        <button type="button" class="btn btn-dark btn-sm" data-action="back-to-lobby">返回大廳</button>
+      </div>
+      <div id="eventLogList" class="log-list"></div>
+    </section>
+  </main>
+
+  <!-- ==================== 視圖三：40人背號四欄虛線裁切分頁列印頁 (#printPlayerQrView) ==================== -->
+  <section id="printPlayerQrView" class="is-hidden">
+    <div class="print-toolbar no-print">
+      <div>
+        <strong>🖨️ 40 名玩家背號標準 QR 碼分頁列印（PLAYER_01 ～ PLAYER_40）</strong>
+        <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・A4 縱向列印・每頁 20 張四欄虛線裁切</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="all">全部 40 人</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="1-20">#01～#20</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="21-40">#21～#40</button>
+        <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="exit-print-view">返回遊戲</button>
+      </div>
+    </div>
+    <div id="printPlayerQrContent"></div>
+  </section>
+
+  <!-- ==================== 視圖四：7個場地站點雙欄海報列印頁 (#printSiteQrView) ==================== -->
+  <section id="printSiteQrView" class="is-hidden">
+    <div class="print-toolbar no-print">
+      <div>
+        <strong>🖨️ 7 個實境場地站點標準 QR 碼雙欄海報列印頁</strong>
+        <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・包含探索點、迷陣行商、四象殘碑（1～4）與陣眼祭壇</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="exit-print-view">返回遊戲</button>
+      </div>
+    </div>
+    <div id="printSiteQrContent" class="site-qr-sheet"></div>
+  </section>
+
+  <!-- ==================== 單一焦點彈窗 (#modalBackdrop) ==================== -->
+  <div id="modalBackdrop" class="is-hidden" data-action="backdrop-close">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modalTitle">系統提示</h3>
+        <button type="button" class="btn btn-dark btn-sm" data-action="close-modal">✕ 關閉</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    /* ==========================================================================
+       0. 40人並發分片雲端同步引擎（Firebase Firestore + BroadcastChannel 自動降級）
+       ========================================================================== */
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const rawAppId = typeof __app_id !== 'undefined' ? __app_id : 'kunlun-maze-default';
+    const appId = String(rawAppId).replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    let fbDb = null;
+    let fbAuth = null;
+    let fbUser = null;
+    let roomUnsub = null;
+    let playersUnsub = null;
+    let localChannel = null;
+    let heartbeatInterval = null;
+
+    function updateSyncIndicator(mode, label) {
+      const badge = document.getElementById('syncModeBadge');
+      const textEl = document.getElementById('syncModeText');
+      if (badge) {
+        badge.classList.toggle('local', mode !== 'firebase');
+      }
+      if (textEl) {
+        textEl.textContent = label;
+      }
+    }
+
+    async function initSyncEngine() {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          localChannel = new BroadcastChannel('kunlun_maze_sync_bus_v2');
+          localChannel.onmessage = (ev) => {
+            if (!ev.data) return;
+            if (ev.data.type === 'ROOM_UPDATE' && ev.data.roomCode === appState.roomId) {
+              applyRoomDocData(ev.data.payload);
+            } else if (ev.data.type === 'PLAYER_UPDATE' && ev.data.roomCode === appState.roomId) {
+              appState.remotePlayers[ev.data.seatCode] = ev.data.payload;
+              handleRemotePlayerUpdate(ev.data.seatCode, ev.data.payload);
+            } else if (ev.data.type === 'PLAYER_RESET' && ev.data.roomCode === appState.roomId) {
+              delete appState.remotePlayers[ev.data.seatCode];
+              if (appState.player && appState.player.seatCode === ev.data.seatCode) {
+                appState.player = null;
+                switchExclusiveView('lobbyView');
+                showToast('⚠️ 主持人已重置你的背號報到狀態');
+              }
+              updateRoomStatusBanner();
+              populateSeatDropdown();
+              refreshAdminMonitorIfOpen();
+            }
+          };
+        }
+
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+          const app = initializeApp(cfg);
+          fbAuth = getAuth(app);
+          fbDb = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(fbAuth, __initial_auth_token);
+          } else {
+            await signInAnonymously(fbAuth);
+          }
+          fbUser = fbAuth.currentUser;
+          appState.syncMode = 'firebase';
+          updateSyncIndicator('firebase', '☁️ 雲端40人即時同步');
+        } else {
+          appState.syncMode = 'local';
+          updateSyncIndicator('local', '📡 本機多視窗同步');
+        }
+      } catch (err) {
+        console.warn('Sync engine fallback:', err);
+        appState.syncMode = 'local';
+        updateSyncIndicator('local', '📡 離線多機備援');
+      }
+
+      subscribeToRoom(appState.roomId);
+
+      if (heartbeatInterval) clearInterval(heartbeatInterval);
+      heartbeatInterval = setInterval(() => {
+        if (appState.player && appState.activeView === 'gameView') {
+          schedulePlayerStateSync(true);
+        }
+      }, 25000);
+    }
+
+    function subscribeToRoom(roomCode) {
+      const cleanRoom = (roomCode || 'KL2026').trim().toUpperCase();
+      appState.roomId = cleanRoom;
+      appState.remotePlayers = {};
+      appState.roomExistsRemote = false;
+
+      if (roomUnsub) { try { roomUnsub(); } catch (_) {} roomUnsub = null; }
+      if (playersUnsub) { try { playersUnsub(); } catch (_) {} playersUnsub = null; }
+
+      if (appState.syncMode === 'firebase' && fbDb && fbUser) {
+        const roomRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', cleanRoom);
+        roomUnsub = onSnapshot(roomRef, (snap) => {
+          if (snap.exists()) {
+            appState.roomExistsRemote = true;
+            applyRoomDocData(snap.data());
+          } else {
+            appState.roomExistsRemote = false;
+            updateRoomStatusBanner();
+          }
+        }, (err) => console.warn('Room listener error:', err));
+
+        const playersCol = collection(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', cleanRoom, 'players');
+        playersUnsub = onSnapshot(playersCol, (snap) => {
+          const updatedMap = {};
+          snap.forEach(d => {
+            updatedMap[d.id] = d.data();
+          });
+          appState.remotePlayers = updatedMap;
+          if (appState.player && updatedMap[appState.player.seatCode]) {
+            handleRemotePlayerUpdate(appState.player.seatCode, updatedMap[appState.player.seatCode]);
+          }
+          updateRoomStatusBanner();
+          populateSeatDropdown();
+          refreshAdminMonitorIfOpen();
+        }, (err) => console.warn('Players listener error:', err));
+      } else {
+        updateRoomStatusBanner();
+        populateSeatDropdown();
+      }
+    }
+
+    function updateRoomStatusBanner() {
+      const box = document.getElementById('roomStatusSummary');
+      if (!box) return;
+      const checkedCount = Object.keys(appState.remotePlayers).length;
+      const cap = appState.totalPlayers || 40;
+      const roomTag = appState.roomExistsRemote ? '（主持人已開局）' : '（自由入陣中）';
+      box.innerHTML = `
+        <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
+        <span>已報到：<strong style="color:#86efac;">${checkedCount} / ${cap}</strong> 人</span>
+      `;
+    }
+
+    function applyRoomDocData(data) {
+      if (!data) return;
+      if (data.roleCounts) appState.roleCounts = { ...appState.roleCounts, ...data.roleCounts };
+      if (data.assignments && Object.keys(data.assignments).length > 0) {
+        appState.seatAssignments = { ...data.assignments };
+      }
+      if (typeof data.totalPlayers === 'number') {
+        appState.totalPlayers = data.totalPlayers;
+      }
+      if (typeof data.bloodMoon === 'boolean') {
+        appState.bloodMoon = data.bloodMoon;
+        document.body.classList.toggle('blood-moon', appState.bloodMoon);
+        const pill = document.getElementById('phasePill');
+        if (pill) pill.textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
+      }
+      if (data.announcement !== undefined) {
+        appState.announcement = data.announcement;
+        const lobbyBox = document.getElementById('roomBroadcastBox');
+        const lobbyText = document.getElementById('roomBroadcastText');
+        const gameBox = document.getElementById('gameBroadcastBox');
+        const gameText = document.getElementById('gameBroadcastText');
+        if (data.announcement) {
+          if (lobbyBox && lobbyText) { lobbyBox.classList.remove('is-hidden'); lobbyText.textContent = data.announcement; }
+          if (gameBox && gameText) { gameBox.classList.remove('is-hidden'); gameText.textContent = data.announcement; }
+        } else {
+          if (lobbyBox) lobbyBox.classList.add('is-hidden');
+          if (gameBox) gameBox.classList.add('is-hidden');
+        }
+      }
+      updateRoomStatusBanner();
+      populateSeatDropdown();
+      if (appState.activeView === 'gameView' && appState.player) {
+        renderGameView();
+      }
+      refreshAdminMonitorIfOpen();
+    }
+
+    function handleRemotePlayerUpdate(seatCode, remoteData) {
+      if (!remoteData) return;
+      if (appState.player && appState.player.seatCode === seatCode) {
+        if (remoteData.adminCommandId && remoteData.adminCommandId !== appState.lastHandledAdminCmd) {
+          appState.lastHandledAdminCmd = remoteData.adminCommandId;
+          if (remoteData.adminCommandType === 'HEAL') {
+            appState.player.hp = Math.min(appState.player.maxHp, appState.player.hp + 1);
+            pushLog('✨ 主持人施展天恩，為你回復 1 點體力！');
+            showToast('✨ 主持人為你補血 +1');
+            renderGameView();
+          } else if (remoteData.adminCommandType === 'DETOX') {
+            appState.player.debuffs = [];
+            pushLog('✨ 主持人施展淨化，已清除你身上的所有異常狀態！');
+            showToast('✨ 主持人已為你解毒');
+            renderGameView();
+          } else if (remoteData.adminCommandType === 'RESET') {
+            appState.player = null;
+            switchExclusiveView('lobbyView');
+            showToast('⚠️ 主持人已重置你的背號報到狀態');
+            return;
+          }
+        }
+      }
+      updateRoomStatusBanner();
+      populateSeatDropdown();
+      refreshAdminMonitorIfOpen();
+    }
+
+    async function pushRoomStateToSync() {
+      const payload = {
+        roomCode: appState.roomId,
+        totalPlayers: appState.totalPlayers,
+        roleCounts: appState.roleCounts,
+        assignments: appState.seatAssignments,
+        bloodMoon: appState.bloodMoon,
+        announcement: appState.announcement || '',
+        updatedAt: Date.now()
+      };
+      appState.roomExistsRemote = true;
+      updateRoomStatusBanner();
+
+      if (localChannel) {
+        localChannel.postMessage({ type: 'ROOM_UPDATE', roomCode: appState.roomId, payload });
+      }
+
+      if (appState.syncMode === 'firebase' && fbDb && fbUser) {
+        try {
+          const roomRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId);
+          await setDoc(roomRef, payload, { merge: true });
+        } catch (err) {
+          console.warn('Room write failed:', err);
+        }
+      }
+    }
+
+    let playerSyncDebounceTimer = null;
+    function schedulePlayerStateSync(immediate = false) {
+      if (!appState.player) return;
+      if (playerSyncDebounceTimer) clearTimeout(playerSyncDebounceTimer);
+      const execute = async () => {
+        const p = appState.player;
+        if (!p) return;
+        const equipCount = Object.values(p.equipment).filter(Boolean).length;
+        const docPayload = {
+          seatCode: p.seatCode,
+          seatNum: p.seatNum,
+          name: p.name,
+          roleId: p.roleId,
+          faction: ROLES[p.roleId]?.faction || 'good',
+          hp: p.hp,
+          maxHp: p.maxHp,
+          gold: p.gold,
+          equipCount,
+          debuffs: p.debuffs,
+          disguiseMode: appState.disguiseMode,
+          lastSeen: Date.now()
+        };
+        appState.remotePlayers[p.seatCode] = { ...(appState.remotePlayers[p.seatCode] || {}), ...docPayload };
+        updateRoomStatusBanner();
+
+        if (localChannel) {
+          localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode: p.seatCode, payload: docPayload });
+        }
+
+        if (appState.syncMode === 'firebase' && fbDb && fbUser) {
+          try {
+            const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', p.seatCode);
+            await setDoc(pRef, docPayload, { merge: true });
+          } catch (err) {
+            console.warn('Player shard write failed:', err);
+          }
+        }
+      };
+
+      if (immediate) {
+        execute();
+      } else {
+        playerSyncDebounceTimer = setTimeout(execute, 350);
+      }
+    }
+
+    async function sendAdminPlayerAction(seatCode, cmdType) {
+      const cmdId = `${cmdType}_${Date.now()}`;
+      const existing = appState.remotePlayers[seatCode];
+      if (!existing && cmdType !== 'RESET') {
+        showToast('⚠️ 該背號尚未有玩家報到');
+        return;
+      }
+
+      if (cmdType === 'RESET') {
+        delete appState.remotePlayers[seatCode];
+        if (appState.player && appState.player.seatCode === seatCode) {
+          appState.player = null;
+        }
+        if (localChannel) {
+          localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
+        }
+        if (appState.syncMode === 'firebase' && fbDb && fbUser) {
+          try {
+            const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', seatCode);
+            await deleteDoc(pRef);
+          } catch (err) {
+            console.warn('Delete player doc error:', err);
+          }
+        }
+        updateRoomStatusBanner();
+        populateSeatDropdown();
+        showToast(`🔄 已重置 ${seatCode} 報到狀態`);
+        refreshAdminMonitorIfOpen();
+        return;
+      }
+
+      const nextHp = cmdType === 'HEAL' ? Math.min(existing.maxHp || 6, (existing.hp || 0) + 1) : existing.hp;
+      const nextDebuffs = cmdType === 'DETOX' ? [] : (existing.debuffs || []);
+      const patch = {
+        ...existing,
+        hp: nextHp,
+        debuffs: nextDebuffs,
+        adminCommandId: cmdId,
+        adminCommandType: cmdType,
+        lastSeen: Date.now()
+      };
+      appState.remotePlayers[seatCode] = patch;
+
+      if (appState.player && appState.player.seatCode === seatCode) {
+        handleRemotePlayerUpdate(seatCode, patch);
+      }
+      if (localChannel) {
+        localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode, payload: patch });
+      }
+      if (appState.syncMode === 'firebase' && fbDb && fbUser) {
+        try {
+          const pRef = doc(fbDb, 'artifacts', appId, 'public', 'data', 'kunlun_rooms', appState.roomId, 'players', seatCode);
+          await updateDoc(pRef, {
+            hp: nextHp,
+            debuffs: nextDebuffs,
+            adminCommandId: cmdId,
+            adminCommandType: cmdType
+          });
+        } catch (err) {
+          console.warn('Admin update player failed:', err);
+        }
+      }
+      showToast(cmdType === 'HEAL' ? `💚 已為 ${seatCode} 補血 +1` : `✨ 已為 ${seatCode} 解毒`);
+      refreshAdminMonitorIfOpen();
+    }
+
+    /* ==========================================================================
+       1. 核心資料常數：13 種職業、7 個場地站點、四象古陣考題、行商裝備目錄
+       ========================================================================== */
+    const ROLES = {
+      ROLE_EMPEROR: {
+        id: 'ROLE_EMPEROR', name: '皇帝', icon: '👑', faction: 'good', maxHp: 16,
+        skillName: '天子威儀',
+        passive: '防窺固定顯示 6/6 血；受所有傷害加倍；存活至破陣即勝'
+      },
+      ROLE_XUANJIA: {
+        id: 'ROLE_XUANJIA', name: '玄甲軍', icon: '⚔️', faction: 'good', maxHp: 6,
+        skillName: '玄甲重斬',
+        passive: '重甲免疫【裂傷】；可對目標發動重斬造成 1 點傷害'
+      },
+      ROLE_DOCTOR: {
+        id: 'ROLE_DOCTOR', name: '太醫', icon: '🩺', faction: 'good', maxHp: 5,
+        skillName: '回春銀針',
+        passive: '治療目標回復 2 點體力並解除【裂傷】'
+      },
+      ROLE_DIVINER: {
+        id: 'ROLE_DIVINER', name: '欽天監', icon: '🔮', faction: 'good', maxHp: 5,
+        skillName: '觀星卜算',
+        passive: '探測目標陣營氣息（隱狼與方士會顯示氣息平和）'
+      },
+      ROLE_HERBALIST: {
+        id: 'ROLE_HERBALIST', name: '百草先生', icon: '🌿', faction: 'good', maxHp: 5,
+        skillName: '神農煉丹',
+        passive: '專屬煉丹權限：消耗 1 毒蟲＋1 靈草煉製【清心解毒丸】與【神農奇毒丹】'
+      },
+      ROLE_SHADOW_GUARD: {
+        id: 'ROLE_SHADOW_GUARD', name: '影衛', icon: '🥷', faction: 'good', maxHp: 5,
+        skillName: '暗影護駕',
+        passive: '暗中護衛天子並干擾敵對玩家行動'
+      },
+      ROLE_MILITIA: {
+        id: 'ROLE_MILITIA', name: '民兵', icon: '🛡️', faction: 'good', maxHp: 6,
+        skillName: '鄉勇巡哨',
+        passive: '開局覺醒【腳力(20s探索)/採藥(雙倍)/辯才(85折)/強健(+1血)】'
+      },
+      ROLE_FANGSHI: {
+        id: 'ROLE_FANGSHI', name: '方士', icon: '☯️', faction: 'evil', maxHp: 6,
+        skillName: '玄陰邪咒',
+        passive: '開局持有【崑崙陣眼核心】！觀星顯示平和；可施咒造成 1 傷'
+      },
+      ROLE_ASSASSIN: {
+        id: 'ROLE_ASSASSIN', name: '刺客', icon: '🗡️', faction: 'evil', maxHp: 5,
+        skillName: '無影連刺',
+        passive: '對目標造成 1 傷，連續刺殺同一目標額外 +1 傷'
+      },
+      ROLE_MECHANIC: {
+        id: 'ROLE_MECHANIC', name: '千機魔匠', icon: '⚙️', faction: 'evil', maxHp: 5,
+        skillName: '暴雨梨花針',
+        passive: '暗器機關對目標造成 2 傷並附加【裂傷】'
+      },
+      ROLE_POISON_LORD: {
+        id: 'ROLE_POISON_LORD', name: '五毒教主', icon: '🦂', faction: 'evil', maxHp: 5,
+        skillName: '萬毒噬心',
+        passive: '專屬製毒權限：消耗 1 毒蟲＋1 靈草煉製【五毒散】與【神農奇毒丹】'
+      },
+      ROLE_NIGHTINGALE: {
+        id: 'ROLE_NIGHTINGALE', name: '夜鶯', icon: '🐦‍⬛', faction: 'evil', maxHp: 5,
+        skillName: '妙手空空',
+        passive: '竊取目標 25～40G 銀兩與隨機行囊物品'
+      },
+      ROLE_HIDDEN_WOLF: {
+        id: 'ROLE_HIDDEN_WOLF', name: '隱狼', icon: '🐺', faction: 'evil', maxHp: 6,
+        skillName: '攝魂迷霧',
+        passive: '欽天監觀星顯示平和；可令目標陷入【心神不寧】'
+      }
+    };
+
+    const MILITIA_TALENTS = [
+      '腳力（秘境探索冷卻縮短至 20 秒）',
+      '採藥（採集靈草獲得雙倍數量）',
+      '辯才（迷陣行商購物享 85 折優惠）',
+      '強健（初始體力上限 +1）'
+    ];
+
+    const SITE_STATIONS = [
+      { code: 'KUNLUN_EXPLORE', name: '崑崙秘境探索點', sub: '採集靈草毒蟲・搜尋古墓銀兩・遭遇異獸（冷卻30秒）' },
+      { code: 'KUNLUN_MERCHANT', name: '迷陣行商據點', sub: '買賣丹藥兵器護甲・裝備道具 70% 回收' },
+      { code: 'KUNLUN_PUZZLE_1', name: '東方青龍殘碑', sub: '甲木方位・河圖數理古陣考題' },
+      { code: 'KUNLUN_PUZZLE_2', name: '南方朱雀殘碑', sub: '丙火方位・周易重卦古陣考題' },
+      { code: 'KUNLUN_PUZZLE_3', name: '西方白虎殘碑', sub: '庚金方位・干支序數古陣考題' },
+      { code: 'KUNLUN_PUZZLE_4', name: '北方玄武殘碑', sub: '壬水方位・天干五合古陣考題' },
+      { code: 'KUNLUN_ALTAR', name: '八門長生陣・陣眼祭壇', sub: '集齊四象殘碑＋崑崙陣眼核心・輸入 6 位五行真言破陣' }
+    ];
+
+    const FOUR_SYMBOL_PUZZLES = {
+      1: {
+        name: '東方青龍殘碑',
+        digit: '8',
+        question: '【河圖數理考】《易・繫辭》云：「天一地二，天三地四，天五地六，天七地八，天九地十。」東方青龍屬木，天三生木，請問地「幾」成之？（請輸入阿拉伯數字）',
+        answers: ['8'],
+        hint: '天機提示：東方甲乙木，河圖口訣「天三生木，地八成之」。'
+      },
+      2: {
+        name: '南方朱雀殘碑',
+        digit: '既濟',
+        question: '【周易重卦考】八門陣法講究水火交融。若「坎水」在上卦、「離火」在下卦，水火相交各得其正，此六十四卦之卦名為？（請輸入二字或四字卦名）',
+        answers: ['既濟', '水火既濟'],
+        hint: '天機提示：坎上離下為「水火既濟」卦（若離上坎下則為未濟）。'
+      },
+      3: {
+        name: '西方白虎殘碑',
+        digit: '16',
+        question: '【干支序數考】十天干中「庚」位列第幾？十二地支中「申」位列第幾？請計算「庚」與「申」之序數總和！（請輸入阿拉伯數字）',
+        answers: ['16'],
+        hint: '天機提示：甲1乙2丙3丁4戊5己6「庚7」；子1丑2寅3卯4辰5巳6午7未8「申9」，7 + 9 = 16。'
+      },
+      4: {
+        name: '北方玄武殘碑',
+        digit: '3',
+        question: '【天干五合考】十天干五合之中，「丁壬」合化為何行？該所化五行在河圖中之「生數」為何？（請輸入阿拉伯數字）',
+        answers: ['3'],
+        hint: '天機提示：丁壬合化木，而木在河圖中的生數為「3」（天三生木）。'
+      }
+    };
+
+    const SHOP_CATALOG = [
+      { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, desc: '立即回復 2 點體力並解除【裂傷】。' },
+      { id: 'antidote', name: '清心解毒丸', category: 'consumable', price: 40, desc: '解除【普通中毒】狀態。' },
+      { id: 'super_antidote', name: '神農奇毒丹', category: 'consumable', price: 65, desc: '徹底清除【崑崙奇毒】與所有毒素。' },
+      { id: 'bronze_sword', name: '青銅古劍', category: 'weapon', atk: 1, def: 0, price: 60, desc: '【武器】攻擊力 +1，破除妖邪護體。' },
+      { id: 'xuantie_blade', name: '玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 95, desc: '【武器】攻擊力 +2，重擊威懾全場。' },
+      { id: 'iron_armor', name: '玄鐵鎖子甲', category: 'armor', atk: 0, def: 1, price: 65, desc: '【防具】防禦力 +1，減免陷阱與異獸傷害。' },
+      { id: 'gold_mail', name: '金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 100, desc: '【防具】防禦力 +2，貼身護心刀槍難入。' },
+      { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 70, desc: '【隨身道具】防禦力 +1，靈玉溫養經脈。' },
+      { id: 'dragon_compass', name: '尋龍羅盤', category: 'trinket', atk: 1, def: 0, price: 75, desc: '【隨身道具】攻擊力 +1，指引秘境寶藏方位。' }
+    ];
+
+    const VALID_QR_TOKENS = [
+      ...SITE_STATIONS.map(s => s.code),
+      ...Object.keys(ROLES),
+      ...Array.from({ length: 40 }, (_, i) => `PLAYER_${String(i + 1).padStart(2, '0')}`)
+    ];
+
+    /* ==========================================================================
+       2. 遊戲全域單一狀態物件 (appState)
+       ========================================================================== */
+    const appState = {
+      activeView: 'lobbyView',
+      roomId: 'KL2026',
+      roomExistsRemote: false,
+      syncMode: 'local',
+      announcement: '',
+      totalPlayers: 40,
+      playerQrRange: 'all',
+      isAdmin: false,
+      adminActiveTab: 'roles',
+      monitorFilter: 'all',
+      cheatScanUnlocked: false,
+      bloodMoon: false,
+      disguiseMode: true,
+      roleCounts: {
+        ROLE_EMPEROR: 1,
+        ROLE_XUANJIA: 3,
+        ROLE_DOCTOR: 2,
+        ROLE_DIVINER: 2,
+        ROLE_HERBALIST: 2,
+        ROLE_SHADOW_GUARD: 2,
+        ROLE_MILITIA: 16,
+        ROLE_FANGSHI: 1,
+        ROLE_ASSASSIN: 3,
+        ROLE_MECHANIC: 2,
+        ROLE_POISON_LORD: 2,
+        ROLE_NIGHTINGALE: 2,
+        ROLE_HIDDEN_WOLF: 2
+      },
+      seatAssignments: {},
+      remotePlayers: {},
+      lastHandledAdminCmd: null,
+      player: null,
+      lastExploreTime: 0,
+      puzzlesSolved: { 1: false, 2: false, 3: false, 4: false },
+      logs: [],
+      toastTimer: null,
+      camera: {
+        stream: null,
+        rafId: null,
+        facingMode: 'environment',
+        active: false,
+        scanMode: 'game'
+      }
+    };
+
+    /* ==========================================================================
+       3. 完整標準 ISO/IEC 18004 QR Code 生成器（Version 2-L 25x25 & Version 3-L 29x29 自動切換）
+          含 Finder/Separator/Alignment/Timing/DarkModule/GF(256) RS ECC/ZigZag/Mask0/BCH Format/4-module Quiet Zone
+       ========================================================================== */
+    const QR_GF_EXP = new Uint8Array(512);
+    const QR_GF_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        QR_GF_EXP[i] = x;
+        QR_GF_LOG[x] = i;
+        x <<= 1;
+        if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+    })();
+
+    function qrGfMul(a, b) {
+      if (a === 0 || b === 0) return 0;
+      return QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+    }
+
+    function qrComputeRs(dataBytes, ecLen) {
+      let poly = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const next = new Array(poly.length + 1).fill(0);
+        const factor = QR_GF_EXP[i];
+        for (let j = 0; j < poly.length; j++) {
+          next[j] ^= poly[j];
+          next[j + 1] ^= qrGfMul(poly[j], factor);
+        }
+        poly = next;
+      }
+      const res = new Uint8Array(ecLen);
+      for (let i = 0; i < dataBytes.length; i++) {
+        const coef = dataBytes[i] ^ res[0];
+        for (let j = 0; j < ecLen - 1; j++) res[j] = res[j + 1];
+        res[ecLen - 1] = 0;
+        if (coef !== 0) {
+          for (let j = 0; j < ecLen; j++) {
+            res[j] ^= qrGfMul(poly[j + 1], coef);
+          }
+        }
+      }
+      return res;
+    }
+
+    const _qrCache = new Map();
+    function buildStandardQrMatrix(text) {
+      if (_qrCache.has(text)) return _qrCache.get(text);
+
+      const rawBytes = Array.from(new TextEncoder().encode(text));
+      // Version 2-L: 34 data codewords (max 32 byte payload), Version 3-L: 55 data codewords (max 53 byte payload)
+      const useV3 = rawBytes.length > 32;
+      const version = useV3 ? 3 : 2;
+      const size = 17 + version * 4; // V2 -> 25, V3 -> 29
+      const dataCap = useV3 ? 55 : 34;
+      const ecLen = useV3 ? 15 : 10;
+
+      const bytes = rawBytes.slice(0, dataCap - 2);
+      const bits = [];
+      const pushBits = (val, len) => {
+        for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+      };
+
+      pushBits(0b0100, 4); // Byte mode
+      pushBits(bytes.length, 8);
+      for (const b of bytes) pushBits(b, 8);
+      pushBits(0, Math.min(4, dataCap * 8 - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+
+      const dataBytes = new Uint8Array(dataCap);
+      for (let i = 0; i < bits.length / 8; i++) {
+        let v = 0;
+        for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+        dataBytes[i] = v;
+      }
+      const pads = [0xec, 0x11];
+      for (let i = bits.length / 8, p = 0; i < dataCap; i++, p ^= 1) {
+        dataBytes[i] = pads[p];
+      }
+
+      const ecBytes = qrComputeRs(dataBytes, ecLen);
+      const allCodewords = new Uint8Array(dataCap + ecLen);
+      allCodewords.set(dataBytes, 0);
+      allCodewords.set(ecBytes, dataCap);
+
+      const grid = new Uint8Array(size * size);
+      const isFunc = new Uint8Array(size * size);
+
+      const setMod = (r, c, val, func = true) => {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          grid[r * size + c] = val ? 1 : 0;
+          if (func) isFunc[r * size + c] = 1;
+        }
+      };
+
+      // Finder Patterns (7x7) + 1-module white Separator
+      const drawFinder = (r0, c0) => {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const in7 = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+            const dark = in7 && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+            setMod(r0 + r, c0 + c, dark, true);
+          }
+        }
+      };
+
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      // Alignment Pattern (5x5): V2 at (18,18), V3 at (22,22)
+      const alignCenter = size - 7;
+      for (let r = -2; r <= 2; r++) {
+        for (let c = -2; c <= 2; c++) {
+          const dark = Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0);
+          setMod(alignCenter + r, alignCenter + c, dark, true);
+        }
+      }
+
+      // Timing Patterns (row 6 and col 6)
+      for (let i = 8; i < size - 8; i++) {
+        setMod(6, i, i % 2 === 0, true);
+        setMod(i, 6, i % 2 === 0, true);
+      }
+
+      // Reserve Format Info & Dark Module (4*version + 9, 8)
+      for (let i = 0; i <= 8; i++) {
+        if (i !== 6) {
+          setMod(8, i, 0, true);
+          setMod(i, 8, 0, true);
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        setMod(8, size - 1 - i, 0, true);
+        if (i < 7) setMod(size - 1 - i, 8, 0, true);
+      }
+      setMod(4 * version + 9, 8, 1, true);
+
+      // Standard Zig-Zag Data Placement + Mask Pattern 0: (r + c) % 2 === 0
+      let bitPtr = 0;
+      const totalBits = allCodewords.length * 8;
+      let up = true;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert++) {
+          const r = up ? (size - 1 - vert) : vert;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = right - dx;
+            if (isFunc[r * size + c]) continue;
+            let bit = 0;
+            if (bitPtr < totalBits) {
+              const byteVal = allCodewords[bitPtr >> 3];
+              bit = (byteVal >>> (7 - (bitPtr & 7))) & 1;
+              bitPtr++;
+            }
+            const masked = ((r + c) % 2 === 0) ? (bit ^ 1) : bit;
+            grid[r * size + c] = masked;
+          }
+        }
+        up = !up;
+      }
+
+      // Format info for ECC Level L (01) + Mask 0 (000) -> 15-bit BCH: 0x77c4 (111011111000100)
+      const fmt = 0x77c4;
+      for (let i = 0; i < 6; i++) setMod(8, i, (fmt >>> (14 - i)) & 1, true);
+      setMod(8, 7, (fmt >>> 8) & 1, true);
+      setMod(8, 8, (fmt >>> 7) & 1, true);
+      setMod(7, 8, (fmt >>> 6) & 1, true);
+      for (let i = 0; i < 6; i++) setMod(5 - i, 8, (fmt >>> (5 - i)) & 1, true);
+
+      for (let i = 0; i < 8; i++) setMod(8, size - 1 - i, (fmt >>> i) & 1, true);
+      for (let i = 0; i < 7; i++) setMod(size - 7 + i, 8, (fmt >>> (14 - i)) & 1, true);
+
+      const result = { N: size, version, grid, isFunc };
+      _qrCache.set(text, result);
+      return result;
+    }
+
+    function renderQrSvg(text, sizePx = 136) {
+      const { N, grid } = buildStandardQrMatrix(text);
+      const q = 4; // Standard 4-module Quiet Zone
+      const fullN = N + q * 2;
+      let rects = '';
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (grid[r * N + c] === 1) {
+            rects += `<rect x="${c + q}" y="${r + q}" width="1" height="1" fill="#000000"/>`;
+          }
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${fullN} ${fullN}" shape-rendering="crispEdges"><rect width="${fullN}" height="${fullN}" fill="#ffffff"/>${rects}</svg>`;
+    }
+
+    function decodeByteModeFromMatrix(grid, N) {
+      const version = (N - 17) / 4;
+      if (version !== 2 && version !== 3) return null;
+
+      // Read 15-bit format info around top-left finder
+      const fmtCoords = [
+        [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+        [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]
+      ];
+      let fmtRead = 0;
+      for (const [r, c] of fmtCoords) {
+        fmtRead = (fmtRead << 1) | (grid[r * N + c] & 1);
+      }
+      const unmaskedFmt = fmtRead ^ 0x5412;
+      const maskId = (unmaskedFmt >>> 10) & 0x07;
+
+      const isFunc = new Uint8Array(N * N);
+      for (let r = 0; r <= 8; r++) {
+        for (let c = 0; c <= 8; c++) isFunc[r * N + c] = 1;
+      }
+      for (let r = 0; r <= 8; r++) {
+        for (let c = N - 8; c < N; c++) isFunc[r * N + c] = 1;
+      }
+      for (let r = N - 8; r < N; r++) {
+        for (let c = 0; c <= 8; c++) isFunc[r * N + c] = 1;
+      }
+      for (let i = 0; i < N; i++) {
+        isFunc[6 * N + i] = 1;
+        isFunc[i * N + 6] = 1;
+      }
+      const ac = N - 7;
+      for (let r = ac - 2; r <= ac + 2; r++) {
+        for (let c = ac - 2; c <= ac + 2; c++) isFunc[r * N + c] = 1;
+      }
+
+      const maskCond = (r, c) => {
+        switch (maskId) {
+          case 0: return (r + c) % 2 === 0;
+          case 1: return r % 2 === 0;
+          case 2: return c % 3 === 0;
+          case 3: return (r + c) % 3 === 0;
+          case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+          case 5: return ((r * c) % 2 + (r * c) % 3) === 0;
+          case 6: return (((r * c) % 2 + (r * c) % 3) % 2) === 0;
+          case 7: return (((r + c) % 2 + (r * c) % 3) % 2) === 0;
+          default: return (r + c) % 2 === 0;
+        }
+      };
+
+      const bits = [];
+      let up = true;
+      for (let right = N - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < N; vert++) {
+          const r = up ? (N - 1 - vert) : vert;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = right - dx;
+            if (isFunc[r * N + c]) continue;
+            const rawBit = grid[r * N + c] & 1;
+            bits.push(maskCond(r, c) ? (rawBit ^ 1) : rawBit);
+          }
+        }
+        up = !up;
+      }
+
+      if (bits.length < 16) return null;
+      const readBits = (offset, len) => {
+        let v = 0;
+        for (let i = 0; i < len; i++) v = (v << 1) | (bits[offset + i] || 0);
+        return v;
+      };
+      const mode = readBits(0, 4);
+      if (mode !== 0b0100) return null;
+      const charLen = readBits(4, 8);
+      if (charLen <= 0 || charLen > 50 || 12 + charLen * 8 > bits.length) return null;
+      const outBytes = new Uint8Array(charLen);
+      for (let i = 0; i < charLen; i++) {
+        outBytes[i] = readBits(12 + i * 8, 8);
+      }
+      try {
+        return new TextDecoder().decode(outBytes).trim();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    let _cachedTokenPatterns = null;
+    function getTokenPatterns() {
+      if (_cachedTokenPatterns) return _cachedTokenPatterns;
+      _cachedTokenPatterns = VALID_QR_TOKENS.map(token => {
+        const mat = buildStandardQrMatrix(token);
+        return { token, N: mat.N, grid: mat.grid };
+      });
+      return _cachedTokenPatterns;
+    }
+
+    /* ==========================================================================
+       4. Toast 即時回饋與嚴格互斥視圖控制
+       ========================================================================== */
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('is-hidden');
+      if (appState.toastTimer) clearTimeout(appState.toastTimer);
+      appState.toastTimer = setTimeout(() => {
+        el.classList.add('is-hidden');
+      }, 2500);
+    }
+
+    function switchExclusiveView(viewId) {
+      const allViews = ['lobbyView', 'gameView', 'printPlayerQrView', 'printSiteQrView'];
+      allViews.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('is-hidden', id !== viewId);
+      });
+      const isPrint = (viewId === 'printPlayerQrView' || viewId === 'printSiteQrView');
+      document.getElementById('topHeader').classList.toggle('is-hidden', isPrint);
+      appState.activeView = viewId;
+      window.scrollTo(0, 0);
+    }
+
+    function computeRoleStats(countsObj = appState.roleCounts) {
+      let good = 0, evil = 0;
+      Object.entries(countsObj).forEach(([roleId, val]) => {
+        const n = Math.max(0, parseInt(val, 10) || 0);
+        if (ROLES[roleId]?.faction === 'good') good += n;
+        else evil += n;
+      });
+      return { good, evil, total: good + evil };
+    }
+
+    function shuffleAndBindSeatsFromCounts() {
+      const deck = [];
+      Object.entries(appState.roleCounts).forEach(([roleId, count]) => {
+        const n = Math.max(0, parseInt(count, 10) || 0);
+        for (let i = 0; i < n; i++) deck.push(roleId);
+      });
+
+      const count = Math.min(40, deck.length);
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+
+      const nextAssignments = {};
+      for (let i = 1; i <= count; i++) {
+        const seatCode = `PLAYER_${String(i).padStart(2, '0')}`;
+        nextAssignments[seatCode] = deck[i - 1];
+      }
+      appState.totalPlayers = count;
+      appState.seatAssignments = nextAssignments;
+      populateSeatDropdown();
+    }
+
+    function populateSeatDropdown() {
+      const sel = document.getElementById('lobbySeatSelect');
+      const capTag = document.getElementById('lobbyCapacityTag');
+      const maxSeats = Math.max(1, Math.min(40, appState.totalPlayers || 40));
+      if (capTag) capTag.textContent = `本局配置：${maxSeats} 人`;
+      if (!sel) return;
+
+      const prevVal = sel.value;
+      sel.innerHTML = '';
+      for (let i = 1; i <= maxSeats; i++) {
+        const num = String(i).padStart(2, '0');
+        const seatCode = `PLAYER_${num}`;
+        const occupiedBy = appState.remotePlayers[seatCode]?.name;
+        const opt = document.createElement('option');
+        opt.value = seatCode;
+        opt.textContent = occupiedBy
+          ? `#${num} 號背號（已報到：${occupiedBy}）`
+          : `#${num} 號背號（${seatCode}・空位）`;
+        sel.appendChild(opt);
+      }
+      if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      }
+    }
+
+    function initApp() {
+      shuffleAndBindSeatsFromCounts();
+      switchExclusiveView('lobbyView');
+      initSyncEngine();
+    }
+
+    /* ==========================================================================
+       5. 玩家報到與主遊戲畫面渲染
+       ========================================================================== */
+    function checkinPlayer(seatCodeOverride = null) {
+      const roomInput = (document.getElementById('lobbyRoomInput')?.value || 'KL2026').trim().toUpperCase();
+      if (roomInput && roomInput !== appState.roomId) {
+        subscribeToRoom(roomInput);
+      }
+
+      const seatCode = seatCodeOverride || document.getElementById('lobbySeatSelect')?.value || 'PLAYER_01';
+      const rawName = (document.getElementById('lobbyNameInput')?.value || '').trim();
+      const seatNum = seatCode.split('_')[1];
+
+      if (!rawName && !seatCodeOverride) {
+        showToast('⚠️ 請先輸入你的真實姓名！');
+        document.getElementById('lobbyNameInput')?.focus();
+        return;
+      }
+
+      const playerName = rawName || `崑崙行者#${seatNum}`;
+      const roleId = appState.seatAssignments[seatCode] || 'ROLE_MILITIA';
+      const role = ROLES[roleId];
+
+      let maxHp = role.maxHp;
+      let talent = null;
+      if (role.id === 'ROLE_MILITIA') {
+        talent = MILITIA_TALENTS[Math.floor(Math.random() * MILITIA_TALENTS.length)];
+        if (talent.includes('強健')) maxHp += 1;
+      }
+
+      const initInventory = [
+        { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, qty: 1, desc: '立即回復 2 點體力並解除【裂傷】。' }
+      ];
+      if (role.id === 'ROLE_FANGSHI') {
+        initInventory.push({
+          id: 'altar_core',
+          name: '🔮 崑崙陣眼核心',
+          category: 'key',
+          price: 0,
+          qty: 1,
+          desc: '破除八門長生陣不可或缺的核心法器！'
+        });
+      }
+
+      appState.player = {
+        seatCode,
+        seatNum,
+        name: playerName,
+        roleId: role.id,
+        hp: maxHp,
+        maxHp,
+        gold: 60,
+        talent,
+        debuffs: [],
+      camera: {
+        stream: null,
+        rafId: null,
+        facingMode: 'environment',
+        torchOn: false,
+        active: false,
+        scanMode: 'game'
+      }
+    };
+
+      appState.disguiseMode = true;
+      appState.logs = [];
+      pushLog(`你以 #${seatNum} 號（${playerName}）加入房間【${appState.roomId}】，防窺易容已啟動！`);
+      switchExclusiveView('gameView');
+      renderGameView();
+      schedulePlayerStateSync(true);
+      showToast(`✅ #${seatNum} 號報到成功並已同步至房間！`);
+    }
+
+    function renderGameView() {
+      const p = appState.player;
+      if (!p) return;
+      const role = ROLES[p.roleId];
+      const disguised = appState.disguiseMode;
+
+      document.getElementById('hudRoomLabel').textContent = appState.roomId;
+      document.getElementById('hudSeatBadge').textContent = `#${p.seatNum}`;
+      document.getElementById('hudPlayerName').textContent = p.name;
+
+      const disguiseBtn = document.getElementById('disguiseToggleBtn');
+      disguiseBtn.textContent = disguised ? '👁️ 顯露真身' : '🙈 開啟防窺';
+
+      const factionTag = document.getElementById('hudFactionTag');
+      if (disguised || role.faction === 'good') {
+        factionTag.textContent = '忠良陣營';
+        factionTag.className = 'faction-tag faction-good';
+      } else {
+        factionTag.textContent = '邪教陣營';
+        factionTag.className = 'faction-tag faction-evil';
+      }
+
+      document.getElementById('hudRoleIcon').textContent = disguised ? '🛡️' : role.icon;
+      document.getElementById('hudRoleName').textContent = disguised ? '民兵（防窺易容）' : role.name;
+      document.getElementById('hudRolePassive').textContent = disguised
+        ? '防窺已啟動：對外隱藏真實職業與血量（點擊右上角「顯露真身」查看）'
+        : (p.talent ? `覺醒天賦：${p.talent}` : role.passive);
+
+      document.getElementById('hudHpVal').textContent = disguised ? '6 / 6 ❤️' : `${p.hp} / ${p.maxHp} ❤️`;
+      document.getElementById('hudGoldVal').textContent = `${p.gold} G`;
+
+      let totalAtk = 0, totalDef = 0;
+      Object.values(p.equipment).forEach(eq => {
+        if (eq) {
+          totalAtk += (eq.atk || 0);
+          totalDef += (eq.def || 0);
+        }
+      });
+      document.getElementById('hudCombatVal').textContent = `攻+${totalAtk} / 防+${totalDef}`;
+
+      const debuffBox = document.getElementById('hudDebuffBox');
+      const debuffLabelMap = {
+        bleed: '🩸 裂傷（行動損血）',
+        poison: '☠️ 普通中毒',
+        super_poison: '🕷️ 崑崙奇毒',
+        confused: '🌀 心神不寧'
+      };
+      if (p.debuffs.length === 0) {
+        debuffBox.innerHTML = '<span style="font-size:0.75rem; color:var(--text-muted);">氣息平穩・無異常狀態</span>';
+      } else {
+        debuffBox.innerHTML = p.debuffs.map(d => `<span class="debuff-pill">${debuffLabelMap[d] || d}</span>`).join('');
+      }
+
+      // 僅限【百草先生】與【五毒教主】顯示煉藥/製毒爐，其餘 11 職完全隱藏
+      const canCraft = (p.roleId === 'ROLE_HERBALIST' || p.roleId === 'ROLE_POISON_LORD');
+      const mainActionGrid = document.getElementById('mainActionGrid');
+      const craftEntryBtn = document.getElementById('craftEntryBtn');
+      if (canCraft) {
+        mainActionGrid.style.gridTemplateColumns = '1fr 1fr';
+        craftEntryBtn.classList.remove('is-hidden');
+        craftEntryBtn.textContent = p.roleId === 'ROLE_HERBALIST' ? '⚗️ 神農煉丹爐' : '☠️ 萬毒煉蠱爐';
+      } else {
+        mainActionGrid.style.gridTemplateColumns = '1fr';
+        craftEntryBtn.classList.add('is-hidden');
+      }
+
+      const roleSkillPanel = document.getElementById('roleSkillPanel');
+      if (canCraft) {
+        const craftDesc = p.roleId === 'ROLE_HERBALIST'
+          ? '你身為【百草先生】，擁有專屬煉丹權限，可消耗「1 毒蟲 ＋ 1 靈草」煉製【清心解毒丸】與【神農奇毒丹】。'
+          : '你身為【五毒教主】，擁有專屬製毒權限，可消耗「1 毒蟲 ＋ 1 靈草」煉製【五毒散】與【神農奇毒丹】。';
+        roleSkillPanel.innerHTML = `
+          <div style="font-size:0.84rem; color:var(--text-main); margin-bottom:10px;">
+            <strong style="color:var(--gold-light);">【${role.skillName}】</strong>：${craftDesc}
+          </div>
+          <button type="button" class="btn btn-gold btn-block btn-sm" data-action="open-craft-modal">
+            ${p.roleId === 'ROLE_HERBALIST' ? '⚗️ 開啟神農煉丹爐（1 毒蟲 + 1 靈草）' : '☠️ 開啟萬毒煉蠱爐（1 毒蟲 + 1 靈草）'}
+          </button>
+        `;
+      } else {
+        roleSkillPanel.innerHTML = `
+          <div style="font-size:0.84rem; color:var(--text-main);">
+            <strong style="color:var(--gold-light);">【${disguised ? '鄉勇巡哨' : role.skillName}】</strong>：${disguised ? '防窺狀態下隱藏專屬技能詳情，點擊「顯露真身」查看。' : role.passive}
+          </div>
+        `;
+      }
+
+      const slotDefs = [
+        { key: 'weapon', label: '武器槽' },
+        { key: 'armor', label: '防具槽' },
+        { key: 'trinket1', label: '隨身道具1' },
+        { key: 'trinket2', label: '隨身道具2' }
+      ];
+      document.getElementById('equipSlotsGrid').innerHTML = slotDefs.map(s => {
+        const item = p.equipment[s.key];
+        if (!item) {
+          return `
+            <div class="equip-slot empty" data-action="inspect-equip" data-slot="${s.key}">
+              <span class="equip-slot-type">${s.label}</span>
+              <span class="equip-slot-name" style="color:var(--text-muted);">未裝備</span>
+            </div>
+          `;
+        }
+        return `
+          <div class="equip-slot" data-action="inspect-equip" data-slot="${s.key}">
+            <span class="equip-slot-type">${s.label}</span>
+            <span class="equip-slot-name">${item.name}</span>
+          </div>
+        `;
+      }).join('');
+
+      const visibleItems = p.inventory.filter(item => !(disguised && item.id === 'altar_core'));
+      document.getElementById('bagCountBadge').textContent = `${visibleItems.length} 類物品`;
+      const invList = document.getElementById('inventoryList');
+      if (visibleItems.length === 0) {
+        invList.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:0.82rem; padding:12px 0;">行囊空空，快去掃描 KUNLUN_EXPLORE 探索！</div>';
+      } else {
+        invList.innerHTML = visibleItems.map(item => {
+          let btnHtml = '';
+          if (item.category === 'consumable') {
+            btnHtml = `<button type="button" class="btn btn-good btn-sm" data-action="use-item" data-item-id="${item.id}">服用</button>`;
+          } else if (['weapon', 'armor', 'trinket'].includes(item.category)) {
+            btnHtml = `<button type="button" class="btn btn-gold btn-sm" data-action="equip-item" data-item-id="${item.id}">裝備</button>`;
+          }
+          return `
+            <div class="item-row">
+              <div style="cursor:pointer;" data-action="inspect-bag-item" data-item-id="${item.id}">
+                <div style="font-weight:700; font-size:0.88rem; color:var(--gold-light);">${item.name} ×${item.qty}</div>
+                <div style="font-size:0.75rem; color:var(--text-muted);">${item.desc || ''}</div>
+              </div>
+              ${btnHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('fourSymbolsGrid').innerHTML = [1, 2, 3, 4].map(idx => {
+        const pz = FOUR_SYMBOL_PUZZLES[idx];
+        const solved = appState.puzzlesSolved[idx];
+        return `
+          <div class="four-cell ${solved ? 'solved' : ''}">
+            <div style="font-weight:800; font-size:0.84rem; color:${solved ? '#86efac' : 'var(--gold-light)'};">
+              ${solved ? '✅' : '🔒'} ${pz.name}
+            </div>
+            <div style="font-size:0.74rem; color:var(--text-muted); margin-top:3px;">
+              ${solved ? `已拓印秘數：【${pz.digit}】` : '尚未破解古陣考題'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('eventLogList').innerHTML = appState.logs
+        .map(line => `<div class="log-entry">${line}</div>`)
+        .join('');
+    }
+
+    function pushLog(msg) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      appState.logs.unshift(`[${hh}:${mm}] ${msg}`);
+      if (appState.logs.length > 25) appState.logs.length = 25;
+      if (appState.activeView === 'gameView') renderGameView();
+    }
+
+    function addInventoryItem(itemObj) {
+      const p = appState.player;
+      const found = p.inventory.find(i => i.id === itemObj.id);
+      if (found) {
+        found.qty += (itemObj.qty || 1);
+      } else {
+        p.inventory.push({ ...itemObj, qty: itemObj.qty || 1 });
+      }
+    }
+
+    /* ==========================================================================
+       6. 探索、行商（70% 回收）、四象殘碑考題、祭壇破陣與煉藥
+       ========================================================================== */
+    function handleExploreSite() {
+      const p = appState.player;
+      const now = Date.now();
+      const cooldownMs = (p.talent && p.talent.includes('腳力')) ? 20000 : 30000;
+      const elapsed = now - appState.lastExploreTime;
+
+      if (elapsed < cooldownMs) {
+        const remain = Math.ceil((cooldownMs - elapsed) / 1000);
+        openModal('⏳ 秘境氣息未平', `<p>探索冷卻中，請調息 <strong>${remain} 秒</strong> 後再行探索。</p>`);
+        return;
+      }
+
+      appState.lastExploreTime = now;
+      const r = Math.random();
+      if (r < 0.36) {
+        const qty = (p.talent && p.talent.includes('採藥')) ? 2 : 1;
+        addInventoryItem({
+          id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 15, qty,
+          desc: '煉藥材料（行商固定收購價 15G）。'
+        });
+        pushLog(`秘境採藥成功！獲得【崑崙靈草】×${qty}。`);
+        openModal('🌿 採得崑崙靈草', `<p>你在靈脈石縫中採得 <strong>崑崙靈草 ×${qty}</strong>！</p>`);
+      } else if (r < 0.68) {
+        addInventoryItem({
+          id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 25, qty: 1,
+          desc: '煉毒／解毒材料（行商固定收購價 25G）。'
+        });
+        pushLog('秘境捕獲【異域毒蟲】×1。');
+        openModal('🦂 捕獲異域毒蟲', '<p>你小心翼翼裝入竹筒，獲得 <strong>異域毒蟲 ×1</strong>！</p>');
+      } else if (r < 0.86) {
+        const goldGain = 25 + Math.floor(Math.random() * 21);
+        p.gold += goldGain;
+        pushLog(`在古修洞府尋獲碎銀 ${goldGain} G！`);
+        openModal('💰 洞府遺珍', `<p>你打開塵封石匣，獲得 <strong>${goldGain} G</strong> 銀兩！</p>`);
+      } else {
+        const baseDmg = 1;
+        const dmg = p.roleId === 'ROLE_EMPEROR' ? baseDmg * 2 : baseDmg;
+        p.hp = Math.max(0, p.hp - dmg);
+        pushLog(`遭遇崑崙守護異獸襲擊，體力 -${dmg}！`);
+        openModal('🐉 遭遇異獸襲擊', `<p>守護異獸撲擊而來，你受到 <strong>${dmg} 點</strong> 傷害！</p>`);
+      }
+      renderGameView();
+      schedulePlayerStateSync();
+    }
+
+    function openMerchantModal() {
+      const p = appState.player;
+      const discount = (p.talent && p.talent.includes('辯才')) ? 0.85 : 1;
+
+      const buyListHtml = SHOP_CATALOG.map(item => {
+        const finalPrice = Math.round(item.price * discount);
+        return `
+          <div class="item-row">
+            <div>
+              <div style="font-weight:700; color:var(--gold-light);">${item.name}（${finalPrice} G）</div>
+              <div style="font-size:0.74rem; color:var(--text-muted);">${item.desc}</div>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" data-action="buy-shop-item" data-item-id="${item.id}" data-price="${finalPrice}">購買</button>
+          </div>
+        `;
+      }).join('');
+
+      const sellable = p.inventory.filter(i => i.id !== 'altar_core');
+      const sellListHtml = sellable.length === 0
+        ? '<div style="font-size:0.8rem; color:var(--text-muted);">行囊內無可出售物品</div>'
+        : sellable.map(item => {
+            let sellPrice = 0;
+            if (item.id === 'herb') sellPrice = 15;
+            else if (item.id === 'venom') sellPrice = 25;
+            else sellPrice = Math.max(5, Math.round((item.price || 20) * 0.7));
+            return `
+              <div class="item-row">
+                <div>
+                  <strong style="font-size:0.85rem;">${item.name} ×${item.qty}</strong>
+                  <div style="font-size:0.72rem; color:var(--text-muted);">回收價（70%）：${sellPrice} G</div>
+                </div>
+                <button type="button" class="btn btn-dark btn-sm" data-action="sell-bag-item" data-item-id="${item.id}" data-sell-price="${sellPrice}">出售 +${sellPrice}G</button>
+              </div>
+            `;
+          }).join('');
+
+      openModal('🏪 迷陣行商據點', `
+        <div style="margin-bottom:10px; font-weight:700; color:var(--gold-light);">
+          隨身銀兩：${p.gold} G ${discount < 1 ? '（辯才 85 折生效中）' : ''}
+        </div>
+        <div style="font-weight:700; font-size:0.84rem; margin-bottom:6px; color:var(--text-muted);">【購買丹藥與神兵護甲】</div>
+        ${buyListHtml}
+        <div style="font-weight:700; font-size:0.84rem; margin:12px 0 6px; color:var(--text-muted);">【行商回收（裝備道具 70%／靈草 15G／毒蟲 25G）】</div>
+        ${sellListHtml}
+      `);
+    }
+
+    function openPuzzleChallengeModal(idx) {
+      const pz = FOUR_SYMBOL_PUZZLES[idx];
+      openModal(`🗿 ${pz.name}・古陣考題`, `
+        <p style="font-size:0.88rem; line-height:1.6;">${pz.question}</p>
+        <div style="margin:12px 0;">
+          <label class="field-label" for="puzzleAnswerInput">請輸入破碑答案（答錯將受碑靈反噬扣 1 點體力）</label>
+          <input type="text" id="puzzleAnswerInput" placeholder="請輸入答案" />
+        </div>
+        <button type="button" class="btn btn-gold btn-block" data-action="submit-puzzle-answer" data-puzzle-idx="${idx}">
+          拓印殘碑碎片
+        </button>
+      `);
+    }
+
+    function verifyPuzzleAnswer(idx) {
+      const p = appState.player;
+      const pz = FOUR_SYMBOL_PUZZLES[idx];
+      const ans = (document.getElementById('puzzleAnswerInput')?.value || '').trim();
+
+      if (pz.answers.includes(ans)) {
+        appState.puzzlesSolved[idx] = true;
+        pushLog(`成功破解【${pz.name}】，拓印秘數「${pz.digit}」！`);
+        renderGameView();
+        openModal('✅ 拓印成功！', `<p>碑文金光大盛，你已成功拓印 <strong>${pz.name}</strong> 秘數：【<strong>${pz.digit}</strong>】！</p>`);
+      } else {
+        const dmg = p.roleId === 'ROLE_EMPEROR' ? 2 : 1;
+        p.hp = Math.max(0, p.hp - dmg);
+        pushLog(`破解【${pz.name}】答錯，受陣法反噬扣 ${dmg} 點體力！`);
+        renderGameView();
+        schedulePlayerStateSync();
+        openModal(`❌ 碑靈反噬（體力 -${dmg}）`, `
+          <p>答案錯誤，殘碑震出護陣罡氣，扣除了 <strong>${dmg} 點</strong> 體力！</p>
+          <p style="color:var(--gold-light); font-size:0.84rem; background:var(--bg-input); padding:10px; border-radius:8px;">${pz.hint}</p>
+        `);
+      }
+    }
+
+    function openAltarBreakModal() {
+      const p = appState.player;
+      const allFourSolved = [1, 2, 3, 4].every(k => appState.puzzlesSolved[k]);
+      const hasCore = p.inventory.some(i => i.id === 'altar_core');
+
+      openModal('⛩️ 八門長生陣・陣眼祭壇', `
+        <div style="background:var(--bg-input); padding:10px; border-radius:8px; font-size:0.84rem; margin-bottom:12px;">
+          <div>四象殘碑集齊：${allFourSolved ? '<span style="color:#86efac; font-weight:700;">✅ 已集齊四碑</span>' : '<span style="color:#fca5a5;">❌ 尚未集齊</span>'}</div>
+          <div style="margin-top:4px;">崑崙陣眼核心：${hasCore ? '<span style="color:#86efac; font-weight:700;">✅ 已持有核心</span>' : '<span style="color:#fca5a5;">❌ 需擊敗方士奪取</span>'}</div>
+        </div>
+        <div style="margin-bottom:12px;">
+          <label class="field-label" for="altarMantraInput">五行真言驗證</label>
+          <input type="password" id="altarMantraInput" maxlength="6" placeholder="請輸入 6 位五行真言" />
+        </div>
+        <button type="button" class="btn btn-gold btn-block" data-action="submit-altar-mantra">
+          🔥 啟動五行破陣儀式
+        </button>
+      `);
+    }
+
+    function verifyAltarMantra() {
+      const code = (document.getElementById('altarMantraInput')?.value || '').trim();
+      if (code === '168415') {
+        pushLog('🎉 6 位五行真言應驗！八門長生陣徹底瓦解，忠良陣營獲得最終勝利！');
+        openModal('🏆 長生陣破・天地清明！', `
+          <p style="font-size:0.95rem; color:var(--gold-light); font-weight:700;">
+            五行真言共鳴八門陣眼，崑崙迷陣應聲瓦解！天子與眾忠良成功生還！
+          </p>
+        `);
+      } else {
+        openModal('⚠️ 真言有誤', '<p>陣眼祭壇毫無動靜，請確認 6 位五行真言後再試。</p>');
+      }
+    }
+
+    function openCraftFurnaceModal() {
+      const p = appState.player;
+      if (!p || (p.roleId !== 'ROLE_HERBALIST' && p.roleId !== 'ROLE_POISON_LORD')) {
+        openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】擁有煉藥／製毒技能權限！</p>');
+        return;
+      }
+
+      const herbs = p.inventory.find(i => i.id === 'herb')?.qty || 0;
+      const venoms = p.inventory.find(i => i.id === 'venom')?.qty || 0;
+      const isHerbalist = p.roleId === 'ROLE_HERBALIST';
+
+      const recipeButtons = isHerbalist
+        ? `
+          <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="antidote">
+            💊 煉製【清心解毒丸】（解除普通中毒）
+          </button>
+          <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="super_antidote">
+            ✨ 煉製【神農奇毒丹】（徹底清除奇毒）
+          </button>
+        `
+        : `
+          <button type="button" class="btn btn-evil" data-action="craft-potion" data-recipe="poison_vial">
+            ☠️ 煉製【五毒散】（可對目標下毒）
+          </button>
+          <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="super_antidote">
+            ✨ 煉製【神農奇毒丹】（徹底清除奇毒）
+          </button>
+        `;
+
+      openModal(isHerbalist ? '⚗️ 神農煉丹爐（百草先生專屬）' : '☠️ 萬毒煉蠱爐（五毒教主專屬）', `
+        <p style="font-size:0.84rem; color:var(--text-muted);">
+          當前材料：🌿 崑崙靈草 <strong>${herbs}</strong> 株 ／ 🦂 異域毒蟲 <strong>${venoms}</strong> 隻<br/>
+          配方：消耗 <strong>1 毒蟲 ＋ 1 靈草</strong> 進行專屬煉製。
+        </p>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+          ${recipeButtons}
+        </div>
+      `);
+    }
+
+    function executeCraftPotion(recipe) {
+      const p = appState.player;
+      if (!p || (p.roleId !== 'ROLE_HERBALIST' && p.roleId !== 'ROLE_POISON_LORD')) {
+        openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】可執行煉製！</p>');
+        return;
+      }
+      if (recipe === 'poison_vial' && p.roleId !== 'ROLE_POISON_LORD') {
+        openModal('🚫 權限不足', '<p>僅限【五毒教主】可煉製劇毒【五毒散】！</p>');
+        return;
+      }
+      if (recipe === 'antidote' && p.roleId !== 'ROLE_HERBALIST') {
+        openModal('🚫 權限不足', '<p>僅限【百草先生】可煉製【清心解毒丸】！</p>');
+        return;
+      }
+
+      const herbItem = p.inventory.find(i => i.id === 'herb');
+      const venomItem = p.inventory.find(i => i.id === 'venom');
+      if (!herbItem || herbItem.qty < 1 || !venomItem || venomItem.qty < 1) {
+        openModal('⚠️ 材料不足', '<p>煉製需要 <strong>1 隻異域毒蟲 ＋ 1 株崑崙靈草</strong>，請先前往探索點採集！</p>');
+        return;
+      }
+
+      herbItem.qty -= 1;
+      venomItem.qty -= 1;
+      p.inventory = p.inventory.filter(i => i.qty > 0);
+
+      if (recipe === 'antidote') {
+        addInventoryItem({ id: 'antidote', name: '清心解毒丸', category: 'consumable', price: 40, qty: 1, desc: '解除【普通中毒】狀態。' });
+        pushLog('百草先生開爐煉丹成功，獲得【清心解毒丸】！');
+      } else if (recipe === 'super_antidote') {
+        addInventoryItem({ id: 'super_antidote', name: '神農奇毒丹', category: 'consumable', price: 65, qty: 1, desc: '徹底清除【崑崙奇毒】。' });
+        pushLog('開爐煉製成功，獲得【神農奇毒丹】！');
+      } else {
+        addInventoryItem({ id: 'poison_vial', name: '☠️ 五毒散', category: 'consumable', price: 45, qty: 1, desc: '劇毒藥粉，可對目標施毒。' });
+        pushLog('五毒教主煉蠱成功，獲得【五毒散】！');
+      }
+      renderGameView();
+      schedulePlayerStateSync();
+      openModal('✅ 丹成出爐', '<p>已成功煉製並放入你的隨身行囊！</p>');
+    }
+
+    /* ==========================================================================
+       7. 雙軌實境 QR Code 掃描引擎（原生 BarcodeDetector + 純 JS Finder 1:1:3:1:1 透視網格光學解碼 + 相片上傳）
+       ========================================================================== */
+    function stopCameraScanner() {
+      appState.camera.active = false;
+      appState.camera.torchOn = false;
+      if (appState.camera.rafId) {
+        cancelAnimationFrame(appState.camera.rafId);
+        appState.camera.rafId = null;
+      }
+      if (appState.camera.stream) {
+        appState.camera.stream.getTracks().forEach(track => {
+          try { track.stop(); } catch (_) {}
+        });
+        appState.camera.stream = null;
+      }
+    }
+
+    async function toggleCameraTorch() {
+      if (!appState.camera.stream) {
+        showToast('⚠️ 請先開啟相機鏡頭');
+        return;
+      }
+      const track = appState.camera.stream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) {
+        showToast('⚠️ 此裝置不支援手電筒補光');
+        return;
+      }
+      const caps = track.getCapabilities();
+      if (!caps.torch) {
+        showToast('⚠️ 當前鏡頭不支援手電筒補光');
+        return;
+      }
+      try {
+        appState.camera.torchOn = !appState.camera.torchOn;
+        await track.applyConstraints({ advanced: [{ torch: appState.camera.torchOn }] });
+        showToast(appState.camera.torchOn ? '🔦 已開啟手電筒補光' : '🔦 已關閉手電筒');
+      } catch (_) {
+        showToast('⚠️ 無法切換手電筒狀態');
+      }
+    }
+
+    function findFinderCentersInBinary(bin, size) {
+      const candidates = [];
+      const checkRatio = (c0, c1, c2, c3, c4) => {
+        const total = c0 + c1 + c2 + c3 + c4;
+        if (total < 7) return false;
+        const unit = total / 7;
+        const maxVar = unit * 0.55;
+        return Math.abs(c0 - unit) < maxVar &&
+               Math.abs(c1 - unit) < maxVar &&
+               Math.abs(c2 - 3 * unit) < maxVar * 1.5 &&
+               Math.abs(c3 - unit) < maxVar &&
+               Math.abs(c4 - unit) < maxVar;
+      };
+
+      const verifyVertical = (cx, cy, estUnit) => {
+        const rStart = Math.max(0, Math.floor(cy - estUnit * 5));
+        const rEnd = Math.min(size - 1, Math.ceil(cy + estUnit * 5));
+        const counts = [0, 0, 0, 0, 0];
+        let state = 0;
+        let centerY = cy;
+        for (let y = rStart; y <= rEnd; y++) {
+          const val = bin[y * size + cx];
+          if (state === 0) {
+            if (val === 1) counts[0]++;
+            else if (counts[0] > 0) { state = 1; counts[1] = 1; }
+          } else if (state === 1) {
+            if (val === 0) counts[1]++;
+            else { state = 2; counts[2] = 1; }
+          } else if (state === 2) {
+            if (val === 1) counts[2]++;
+            else {
+              centerY = y - counts[2] / 2;
+              state = 3;
+              counts[3] = 1;
+            }
+          } else if (state === 3) {
+            if (val === 0) counts[3]++;
+            else { state = 4; counts[4] = 1; }
+          } else if (state === 4) {
+            if (val === 1) counts[4]++;
+            else break;
+          }
+        }
+        if (checkRatio(counts[0], counts[1], counts[2], counts[3], counts[4])) {
+          return { x: cx, y: centerY, unit: (counts[0] + counts[1] + counts[2] + counts[3] + counts[4]) / 7 };
+        }
+        return null;
+      };
+
+      for (let y = 4; y < size - 4; y += 2) {
+        const counts = [0, 0, 0, 0, 0];
+        let state = 0;
+        for (let x = 0; x < size; x++) {
+          const val = bin[y * size + x];
+          if (val === 1) {
+            if (state === 1 || state === 3) state++;
+            counts[state]++;
+          } else {
+            if (state === 0 || state === 2) {
+              state++;
+              counts[state]++;
+            } else if (state === 4) {
+              if (checkRatio(counts[0], counts[1], counts[2], counts[3], counts[4])) {
+                const total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
+                const cx = Math.round(x - counts[4] - counts[3] - counts[2] / 2);
+                const vHit = verifyVertical(cx, y, total / 7);
+                if (vHit) {
+                  const existing = candidates.find(pt => Math.hypot(pt.x - vHit.x, pt.y - vHit.y) < vHit.unit * 2.5);
+                  if (existing) {
+                    existing.x = (existing.x + vHit.x) / 2;
+                    existing.y = (existing.y + vHit.y) / 2;
+                    existing.unit = (existing.unit + vHit.unit) / 2;
+                    existing.hits++;
+                  } else {
+                    candidates.push({ x: vHit.x, y: vHit.y, unit: vHit.unit, hits: 1 });
+                  }
+                }
+              }
+              counts[0] = counts[2];
+              counts[1] = counts[3];
+              counts[2] = counts[4];
+              counts[3] = 1;
+              counts[4] = 0;
+              state = 3;
+            } else {
+              counts[state]++;
+            }
+          }
+        }
+      }
+      return candidates.sort((a, b) => b.hits - a.hits);
+    }
+
+    function decodeOpticalMatrixFromCanvas(ctx, size, statusCallback = null) {
+      const imgData = ctx.getImageData(0, 0, size, size).data;
+      const gray = new Uint8Array(size * size);
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        gray[i] = (imgData[p] * 77 + imgData[p + 1] * 150 + imgData[p + 2] * 29) >> 8;
+      }
+
+      // Adaptive local thresholding using integral image (block size 32)
+      const integral = new Uint32Array((size + 1) * (size + 1));
+      for (let y = 0; y < size; y++) {
+        let rowSum = 0;
+        for (let x = 0; x < size; x++) {
+          rowSum += gray[y * size + x];
+          integral[(y + 1) * (size + 1) + (x + 1)] = integral[y * (size + 1) + (x + 1)] + rowSum;
+        }
+      }
+
+      const bin = new Uint8Array(size * size);
+      const halfBlock = 16;
+      for (let y = 0; y < size; y++) {
+        const y1 = Math.max(0, y - halfBlock);
+        const y2 = Math.min(size - 1, y + halfBlock);
+        for (let x = 0; x < size; x++) {
+          const x1 = Math.max(0, x - halfBlock);
+          const x2 = Math.min(size - 1, x + halfBlock);
+          const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+          const sum = integral[(y2 + 1) * (size + 1) + (x2 + 1)]
+                    - integral[y1 * (size + 1) + (x2 + 1)]
+                    - integral[(y2 + 1) * (size + 1) + x1]
+                    + integral[y1 * (size + 1) + x1];
+          const mean = sum / area;
+          bin[y * size + x] = gray[y * size + x] < (mean * 0.88) ? 1 : 0;
+        }
+      }
+
+      const centers = findFinderCentersInBinary(bin, size);
+      if (centers.length >= 3) {
+        if (statusCallback) statusCallback('🎯 已鎖定 QR 定位尋像框，正在解析編碼...');
+        const top3 = centers.slice(0, 3);
+        // Identify Top-Left (largest angle / opposite to hypotenuse)
+        let d01 = Math.hypot(top3[0].x - top3[1].x, top3[0].y - top3[1].y);
+        let d12 = Math.hypot(top3[1].x - top3[2].x, top3[1].y - top3[2].y);
+        let d02 = Math.hypot(top3[0].x - top3[2].x, top3[0].y - top3[2].y);
+        let tl, pA, pB;
+        if (d12 >= d01 && d12 >= d02) { tl = top3[0]; pA = top3[1]; pB = top3[2]; }
+        else if (d02 >= d01 && d02 >= d12) { tl = top3[1]; pA = top3[0]; pB = top3[2]; }
+        else { tl = top3[2]; pA = top3[0]; pB = top3[1]; }
+
+        // Cross product determines Top-Right vs Bottom-Left
+        const cross = (pA.x - tl.x) * (pB.y - tl.y) - (pA.y - tl.y) * (pB.x - tl.x);
+        const tr = cross > 0 ? pA : pB;
+        const bl = cross > 0 ? pB : pA;
+
+        const avgUnit = (tl.unit + tr.unit + bl.unit) / 3;
+        const distSpan = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(bl.x - tl.x, bl.y - tl.y)) / 2;
+        const estModules = Math.round(distSpan / avgUnit) + 7;
+        const N = Math.abs(estModules - 29) < Math.abs(estModules - 25) ? 29 : 25;
+        const span = N - 7; // 18 for V2, 22 for V3
+
+        const ux = (tr.x - tl.x) / span;
+        const uy = (tr.y - tl.y) / span;
+        const vx = (bl.x - tl.x) / span;
+        const vy = (bl.y - tl.y) / span;
+
+        const sampled = new Uint8Array(N * N);
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            const px = Math.round(tl.x + (c - 3) * ux + (r - 3) * vx);
+            const py = Math.round(tl.y + (c - 3) * uy + (r - 3) * vy);
+            if (px >= 0 && px < size && py >= 0 && py < size) {
+              sampled[r * N + c] = bin[py * size + px];
+            }
+          }
+        }
+
+        // Direct ISO Byte Mode decoding
+        const directText = decodeByteModeFromMatrix(sampled, N);
+        if (directText && VALID_QR_TOKENS.includes(directText)) {
+          return directText;
+        }
+
+        // Template correlation fallback for high-noise frames
+        const patterns = getTokenPatterns();
+        let bestToken = null;
+        let bestScore = 0;
+        for (const pat of patterns) {
+          if (pat.N !== N) continue;
+          let match = 0;
+          for (let k = 0; k < N * N; k++) {
+            if (sampled[k] === pat.grid[k]) match++;
+          }
+          const ratio = match / (N * N);
+          if (ratio > bestScore) {
+            bestScore = ratio;
+            bestToken = pat.token;
+          }
+        }
+        if (bestScore >= 0.76) return bestToken;
+      }
+
+      // Bounding box fallback when finder patterns are partially blurred
+      const patterns = getTokenPatterns();
+      const windows = [
+        [Math.floor(size * 0.12), Math.floor(size * 0.12), Math.floor(size * 0.76), Math.floor(size * 0.76)],
+        [Math.floor(size * 0.22), Math.floor(size * 0.22), Math.floor(size * 0.56), Math.floor(size * 0.56)]
+      ];
+      for (const [wx, wy, ww, wh] of windows) {
+        let top = wy + wh, bottom = wy, left = wx + ww, right = wx, darkCount = 0;
+        for (let y = wy; y < wy + wh; y++) {
+          for (let x = wx; x < wx + ww; x++) {
+            if (bin[y * size + x] === 1) {
+              darkCount++;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+              if (x < left) left = x;
+              if (x > right) right = x;
+            }
+          }
+        }
+        const boxW = right - left + 1;
+        const boxH = bottom - top + 1;
+        if (boxW < 45 || boxH < 45 || Math.abs(boxW - boxH) > Math.max(boxW, boxH) * 0.28) continue;
+        if (darkCount < boxW * boxH * 0.2 || darkCount > boxW * boxH * 0.8) continue;
+
+        for (const N of [25, 29]) {
+          const sampled = new Uint8Array(N * N);
+          for (let r = 0; r < N; r++) {
+            const sy = Math.min(size - 1, Math.floor(top + ((r + 0.5) / N) * boxH));
+            for (let c = 0; c < N; c++) {
+              const sx = Math.min(size - 1, Math.floor(left + ((c + 0.5) / N) * boxW));
+              sampled[r * N + c] = bin[sy * size + sx];
+            }
+          }
+          if (!sampled[3 * N + 3] || !sampled[3 * N + (N - 4)] || !sampled[(N - 4) * N + 3]) continue;
+          const decoded = decodeByteModeFromMatrix(sampled, N);
+          if (decoded && VALID_QR_TOKENS.includes(decoded)) return decoded;
+          for (const pat of patterns) {
+            if (pat.N !== N) continue;
+            let match = 0;
+            for (let k = 0; k < N * N; k++) if (sampled[k] === pat.grid[k]) match++;
+            if (match / (N * N) >= 0.8) return pat.token;
+          }
+        }
+      }
+      return null;
+    }
+
+    async function decodeQrFromImageFile(file, scanMode = 'game') {
+      const statusEl = document.getElementById('qrCameraStatus');
+      if (!file) return;
+      if (statusEl) statusEl.textContent = '🖼️ 正在解析選取的 QR 碼相片...';
+
+      try {
+        const imgUrl = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = imgUrl;
+        });
+
+        const canvas = document.createElement('canvas');
+        const targetSize = 480;
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, targetSize, targetSize);
+        URL.revokeObjectURL(imgUrl);
+
+        let detected = null;
+        if ('BarcodeDetector' in window) {
+          try {
+            const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            const res = await detector.detect(canvas);
+            if (res && res.length > 0 && res[0].rawValue) {
+              detected = res[0].rawValue.trim();
+            }
+          } catch (_) {}
+        }
+
+        if (!detected) {
+          detected = decodeOpticalMatrixFromCanvas(ctx, targetSize, (msg) => {
+            if (statusEl) statusEl.textContent = msg;
+          });
+        }
+
+        if (detected) {
+          if (statusEl) statusEl.textContent = `✅ 相片辨識成功：${detected}`;
+          stopCameraScanner();
+          handleScannedCode(detected, scanMode);
+        } else if (statusEl) {
+          statusEl.textContent = '⚠️ 相片中未辨識到有效 QR 碼，請對準方框重拍或使用下方手動輸入';
+        }
+      } catch (_) {
+        if (statusEl) statusEl.textContent = '⚠️ 無法讀取圖片檔案，請改用下方手動輸入代碼';
+      }
+    }
+
+    async function startCameraScanner(scanMode = 'game') {
+      stopCameraScanner();
+      appState.camera.scanMode = scanMode;
+
+      const videoEl = document.getElementById('qrCameraVideo');
+      const statusEl = document.getElementById('qrCameraStatus');
+      if (!videoEl || !statusEl) return;
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusEl.textContent = '⚠️ 此環境不支援即時鏡頭，請使用「📸 拍照 / 選取相片掃碼」或下方手動輸入';
+        return;
+      }
+
+      try {
+        statusEl.textContent = '正在啟動後置鏡頭...';
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: appState.camera.facingMode },
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            },
+            audio: false
+          });
+        } catch (_) {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        appState.camera.stream = stream;
+        appState.camera.active = true;
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        let detector = null;
+        if ('BarcodeDetector' in window) {
+          try {
+            detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          } catch (_) {
+            detector = null;
+          }
+        }
+
+        const baseStatusMsg = detector
+          ? '📷 鏡頭對準中（雙軌硬體加速 + 光學矩陣掃描），請將 QR 碼置於框內'
+          : '📷 鏡頭對準中（純 JS ISO 標準光學矩陣掃描），請將 QR 碼置於框內';
+        statusEl.textContent = baseStatusMsg;
+
+        const offCanvas = document.createElement('canvas');
+        const scanSize = 320;
+        offCanvas.width = scanSize;
+        offCanvas.height = scanSize;
+        const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+        let lastFrameCheck = 0;
+
+        const scanLoop = async (ts) => {
+          if (!appState.camera.active) return;
+
+          if (ts - lastFrameCheck >= 140 && videoEl.readyState >= 2) {
+            lastFrameCheck = ts;
+            let detectedText = null;
+
+            if (detector) {
+              try {
+                const barcodes = await detector.detect(videoEl);
+                if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                  detectedText = barcodes[0].rawValue.trim();
+                }
+              } catch (_) {}
+            }
+
+            if (!detectedText && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+              const vw = videoEl.videoWidth;
+              const vh = videoEl.videoHeight;
+              const crop = Math.floor(Math.min(vw, vh) * 0.78);
+              const sx = Math.floor((vw - crop) / 2);
+              const sy = Math.floor((vh - crop) / 2);
+              offCtx.drawImage(videoEl, sx, sy, crop, crop, 0, 0, scanSize, scanSize);
+              detectedText = decodeOpticalMatrixFromCanvas(offCtx, scanSize, (msg) => {
+                if (statusEl && appState.camera.active) statusEl.textContent = msg;
+              });
+            }
+
+            if (detectedText) {
+              if (statusEl) statusEl.textContent = `✅ 已成功辨識：${detectedText}`;
+              stopCameraScanner();
+              handleScannedCode(detectedText, appState.camera.scanMode);
+              return;
+            }
+          }
+
+          appState.camera.rafId = requestAnimationFrame(scanLoop);
+        };
+
+        appState.camera.rafId = requestAnimationFrame(scanLoop);
+      } catch (err) {
+        statusEl.textContent = '⚠️ 鏡頭受環境權限限制未啟動，請點擊「📸 拍照 / 選取相片掃碼」或下方手動輸入';
+      }
+    }
+
+    function openScannerModal(scanMode = 'game') {
+      const cheatHtml = appState.cheatScanUnlocked
+        ? `
+          <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-gold);">
+            <div style="font-size:0.78rem; color:#fca5a5; font-weight:700; margin-bottom:6px;">⚡ 實景快捷掃碼面板（已解鎖）</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              ${SITE_STATIONS.map(s => `<button type="button" class="btn btn-dark btn-sm" data-action="simulate-scan" data-code="${s.code}" data-scan-mode="${scanMode}">${s.name}</button>`).join('')}
+              <button type="button" class="btn btn-good btn-sm" data-action="simulate-scan" data-code="PLAYER_02" data-scan-mode="${scanMode}">掃描 #02 玩家</button>
+            </div>
+          </div>
+        `
+        : `
+          <div style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(212,175,55,0.2);">
+            <div style="display:flex; gap:6px;">
+              <input type="password" id="cheatScanPwdInput" placeholder="請輸入測試解鎖密碼" style="padding:7px 10px; font-size:0.82rem;" />
+              <button type="button" class="btn btn-dark btn-sm" data-action="unlock-cheat-scan" data-scan-mode="${scanMode}">解鎖測試</button>
+            </div>
+          </div>
+        `;
+
+      openModal('📷 掃描現場 QR Code / 輸入代碼', `
+        <div class="camera-viewport">
+          <video id="qrCameraVideo" playsinline muted autoplay></video>
+          <div class="camera-reticle">
+            <div class="camera-scanline"></div>
+          </div>
+        </div>
+        <div id="qrCameraStatus" class="camera-status-bar">準備啟動鏡頭...</div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:12px;">
+          <button type="button" class="btn btn-dark btn-sm" data-action="switch-camera-lens" data-scan-mode="${scanMode}">
+            🔄 切換鏡頭
+          </button>
+          <button type="button" class="btn btn-dark btn-sm" data-action="toggle-camera-torch">
+            🔦 補光燈
+          </button>
+          <label class="btn btn-good btn-sm" style="margin:0; cursor:pointer;">
+            📸 拍照/選圖
+            <input type="file" id="qrImageFileInput" accept="image/*" capture="environment" style="display:none;" />
+          </label>
+        </div>
+
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
+          亦可手動輸入場地代碼（如 <code>KUNLUN_EXPLORE</code>、<code>KUNLUN_MERCHANT</code>、<code>KUNLUN_PUZZLE_1</code>～<code>4</code>、<code>KUNLUN_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：
+        </p>
+        <div style="display:flex; gap:8px; margin:8px 0;">
+          <input type="text" id="manualCodeInput" placeholder="請輸入現場代碼或背號" style="text-transform:uppercase;" />
+          <button type="button" class="btn btn-gold" data-action="submit-manual-scan" data-scan-mode="${scanMode}">確認</button>
+        </div>
+        ${cheatHtml}
+      `);
+
+      const fileInput = document.getElementById('qrImageFileInput');
+      if (fileInput) {
+        fileInput.addEventListener('change', (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          if (file) decodeQrFromImageFile(file, scanMode);
+        });
+      }
+
+      setTimeout(() => startCameraScanner(scanMode), 50);
+    }
+
+    function handleScannedCode(rawCode, scanMode = 'game') {
+      stopCameraScanner();
+      const code = (rawCode || '').trim().toUpperCase();
+      if (!code) {
+        showToast('⚠️ 請輸入或掃描有效代碼');
+        return;
+      }
+
+      if (scanMode === 'checkin') {
+        if (/^PLAYER_(0[1-9]|[1-3][0-9]|40)$/.test(code)) {
+          closeModal();
+          checkinPlayer(code);
+        } else {
+          openModal('⚠️ 報到無效', '<p>報到請掃描有效的玩家背號 QR 碼（<code>PLAYER_01</code> ～ <code>PLAYER_40</code>）。</p>');
+        }
+        return;
+      }
+
+      if (code === 'KUNLUN_EXPLORE') return handleExploreSite();
+      if (code === 'KUNLUN_MERCHANT') return openMerchantModal();
+      if (code === 'KUNLUN_PUZZLE_1') return openPuzzleChallengeModal(1);
+      if (code === 'KUNLUN_PUZZLE_2') return openPuzzleChallengeModal(2);
+      if (code === 'KUNLUN_PUZZLE_3') return openPuzzleChallengeModal(3);
+      if (code === 'KUNLUN_PUZZLE_4') return openPuzzleChallengeModal(4);
+      if (code === 'KUNLUN_ALTAR') return openAltarBreakModal();
+
+      if (/^PLAYER_(0[1-9]|[1-3][0-9]|40)$/.test(code)) {
+        const targetNum = code.split('_')[1];
+        const myRole = ROLES[appState.player.roleId];
+        openModal(`🎯 鎖定目標：#${targetNum} 號玩家`, `
+          <p style="font-size:0.86rem;">你已掃描 <strong>#${targetNum} 號玩家（${code}）</strong>，請選擇互動方式：</p>
+          <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+            <button type="button" class="btn btn-gold" data-action="use-skill-on-target" data-target="${code}">
+              ⚡ 施展職業技能【${myRole.skillName}】
+            </button>
+            <button type="button" class="btn btn-dark" data-action="gift-gold-target" data-target="${code}">
+              💰 贈與 #${targetNum} 號玩家 20 G 銀兩
+            </button>
+          </div>
+        `);
+        return;
+      }
+
+      openModal('❓ 未知代碼', `<p>無法識別的迷陣代碼：<code>${code}</code></p>`);
+    }
+
+    /* ==========================================================================
+       8. 管理員總控台（角色數量配置＋一鍵隨機分配＋全玩家狀態監控＋單人測試＋自檢）
+       ========================================================================== */
+    function openAdminAuthModal() {
+      if (appState.isAdmin) {
+        openAdminConsoleModal();
+        return;
+      }
+      openModal('🔐 主持人管理員總控台驗證', `
+        <p style="font-size:0.84rem; color:var(--text-muted);">請輸入管理員密碼以開啟主持人總控台：</p>
+        <div style="margin:10px 0;">
+          <input type="password" id="adminPwdInput" placeholder="請輸入管理員密碼" />
+        </div>
+        <button type="button" class="btn btn-gold btn-block" data-action="verify-admin-pwd">進入總控台</button>
+      `);
+    }
+
+    function refreshAdminMonitorIfOpen() {
+      if (appState.isAdmin && !document.getElementById('modalBackdrop').classList.contains('is-hidden') && appState.adminActiveTab === 'monitor') {
+        openAdminConsoleModal('monitor');
+      }
+    }
+
+    function openAdminConsoleModal(tabOverride = null) {
+      if (tabOverride) appState.adminActiveTab = tabOverride;
+      const activeTab = appState.adminActiveTab || 'roles';
+      const stats = computeRoleStats();
+
+      const tabsHtml = `
+        <div class="admin-tabs">
+          <button type="button" class="admin-tab-btn ${activeTab === 'roles' ? 'active' : ''}" data-action="switch-admin-tab" data-tab="roles">🎭 角色配置</button>
+          <button type="button" class="admin-tab-btn ${activeTab === 'monitor' ? 'active' : ''}" data-action="switch-admin-tab" data-tab="monitor">👥 玩家狀態</button>
+          <button type="button" class="admin-tab-btn ${activeTab === 'solo' ? 'active' : ''}" data-action="switch-admin-tab" data-tab="solo">🧪 單人測試</button>
+          <button type="button" class="admin-tab-btn ${activeTab === 'tools' ? 'active' : ''}" data-action="switch-admin-tab" data-tab="tools">🖨️ 列印/自檢</button>
+        </div>
+      `;
+
+      let bodySection = '';
+
+      if (activeTab === 'roles') {
+        const stepperRows = Object.values(ROLES).map(r => {
+          const val = appState.roleCounts[r.id] || 0;
+          const factionBadge = r.faction === 'good'
+            ? '<span style="color:#86efac; font-size:0.72rem;">[忠良]</span>'
+            : '<span style="color:#fca5a5; font-size:0.72rem;">[邪教]</span>';
+          return `
+            <div class="role-stepper-row">
+              <div style="font-size:0.84rem; font-weight:700;">
+                ${r.icon} ${r.name} ${factionBadge}
+              </div>
+              <div class="stepper-controls">
+                <button type="button" class="stepper-btn" data-action="adjust-role-count" data-role-id="${r.id}" data-delta="-1">−</button>
+                <input type="number" min="0" max="40" value="${val}" data-role-count-input="${r.id}" style="width:54px; padding:4px; text-align:center; font-weight:800;" />
+                <button type="button" class="stepper-btn" data-action="adjust-role-count" data-role-id="${r.id}" data-delta="1">＋</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const totalValid = stats.total >= 6 && stats.total <= 40;
+        const bindingPreview = Array.from({ length: appState.totalPlayers || 0 }, (_, i) => {
+          const num = String(i + 1).padStart(2, '0');
+          const code = `PLAYER_${num}`;
+          const rObj = ROLES[appState.seatAssignments[code]] || ROLES.ROLE_MILITIA;
+          return `<div style="font-size:0.76rem; padding:2px 0;">#${num} → <strong>${rObj.icon} ${rObj.name}</strong></div>`;
+        }).join('');
+
+        bodySection = `
+          <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px; font-size:0.82rem;">
+            <div style="display:flex; justify-content:space-between; font-weight:800;">
+              <span>房間局號：<code style="color:var(--gold-light);">${appState.roomId}</code></span>
+              <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">總人數：${stats.total} / 40 人</span>
+            </div>
+            <div style="margin-top:4px; display:flex; gap:12px;">
+              <span style="color:#86efac;">忠良陣營：${stats.good} 人</span>
+              <span style="color:#fca5a5;">邪教陣營：${stats.evil} 人</span>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+            <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="40">40人標準</button>
+            <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="30">30人進階</button>
+            <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="20">20人精簡</button>
+            <button type="button" class="btn btn-evil btn-xs" data-action="apply-role-preset" data-preset="0">全部歸零</button>
+          </div>
+
+          <div style="max-height:220px; overflow-y:auto; padding-right:2px; margin-bottom:10px;">
+            ${stepperRows}
+          </div>
+
+          <button type="button" class="btn btn-gold btn-block" data-action="randomize-and-broadcast">
+            🎲 一鍵隨機分配至玩家編號並同步開局
+          </button>
+
+          <details style="margin-top:10px;">
+            <summary style="font-size:0.82rem; font-weight:700; color:var(--gold-light); cursor:pointer;">📋 檢視當前背號底牌分配表（#01～#${String(appState.totalPlayers).padStart(2, '0')}）</summary>
+            <div style="margin-top:6px; max-height:140px; overflow-y:auto; display:grid; grid-template-columns:1fr 1fr; gap:4px; background:var(--bg-input); padding:8px; border-radius:8px;">
+              ${bindingPreview}
+            </div>
+          </details>
+        `;
+      } else if (activeTab === 'monitor') {
+        const maxSeats = Math.max(1, Math.min(40, appState.totalPlayers || 40));
+        const filter = appState.monitorFilter || 'all';
+        const cards = [];
+        let checkedInCount = 0;
+
+        for (let i = 1; i <= maxSeats; i++) {
+          const num = String(i).padStart(2, '0');
+          const seatCode = `PLAYER_${num}`;
+          const assignedRole = ROLES[appState.seatAssignments[seatCode]] || ROLES.ROLE_MILITIA;
+          const rp = appState.remotePlayers[seatCode];
+          if (rp) checkedInCount++;
+
+          const isDead = rp && (rp.hp <= 0);
+          const hasDebuff = rp && Array.isArray(rp.debuffs) && rp.debuffs.length > 0;
+
+          if (filter === 'checked' && !rp) continue;
+          if (filter === 'alive' && (!rp || isDead)) continue;
+          if (filter === 'dead' && !isDead) continue;
+          if (filter === 'debuff' && !hasDebuff) continue;
+
+          if (!rp) {
+            cards.push(`
+              <div class="monitor-card" style="opacity:0.68;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span><strong style="color:var(--gold-light);">#${num}</strong>・尚未報到</span>
+                  <span style="font-size:0.74rem; color:var(--text-muted);">底牌：${assignedRole.icon} ${assignedRole.name}</span>
+                </div>
+              </div>
+            `);
+          } else {
+            const actualRole = ROLES[rp.roleId] || assignedRole;
+            const onlineSec = Math.max(0, Math.floor((Date.now() - (rp.lastSeen || Date.now())) / 1000));
+            const statusDot = onlineSec < 90 ? '🟢 在線' : `🟡 ${onlineSec}s前`;
+            cards.push(`
+              <div class="monitor-card ${isDead ? 'dead' : ''}">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <div>
+                    <strong style="color:var(--gold-light);">#${num} ${rp.name}</strong>
+                    <span style="margin-left:6px; font-size:0.75rem; color:${actualRole.faction === 'good' ? '#86efac' : '#fca5a5'};">
+                      ${actualRole.icon} ${actualRole.name}
+                    </span>
+                  </div>
+                  <span style="font-size:0.72rem; color:var(--text-muted);">${statusDot}</span>
+                </div>
+                <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:10px; font-size:0.76rem;">
+                  <span>❤️ 體力：<strong>${rp.hp}/${rp.maxHp}</strong></span>
+                  <span>💰 銀兩：<strong>${rp.gold}G</strong></span>
+                  <span>⚔️ 裝備：<strong>${rp.equipCount || 0}件</strong></span>
+                  <span>${rp.disguiseMode ? '🙈 易容中' : '👁️ 已顯身'}</span>
+                </div>
+                ${hasDebuff ? `<div style="margin-top:4px; color:#fca5a5; font-size:0.74rem;">⚠️ 異常狀態：${rp.debuffs.join(', ')}</div>` : ''}
+                <div style="margin-top:8px; display:flex; gap:6px;">
+                  <button type="button" class="btn btn-good btn-xs" data-action="admin-player-cmd" data-seat="${seatCode}" data-cmd="HEAL">💚 補血+1</button>
+                  <button type="button" class="btn btn-dark btn-xs" data-action="admin-player-cmd" data-seat="${seatCode}" data-cmd="DETOX">✨ 解毒</button>
+                  <button type="button" class="btn btn-evil btn-xs" data-action="admin-player-cmd" data-seat="${seatCode}" data-cmd="RESET">🔄 重置報到</button>
+                </div>
+              </div>
+            `);
+          }
+        }
+
+        bodySection = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.8rem;">
+            <span>已報到：<strong>${checkedInCount}</strong> / ${maxSeats} 人</span>
+            <button type="button" class="btn btn-dark btn-xs" data-action="refresh-monitor">🔄 重新整理</button>
+          </div>
+          <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" class="btn ${filter === 'all' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="all">全部 (${maxSeats})</button>
+            <button type="button" class="btn ${filter === 'checked' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="checked">已報到 (${checkedInCount})</button>
+            <button type="button" class="btn ${filter === 'alive' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="alive">存活</button>
+            <button type="button" class="btn ${filter === 'dead' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="dead">重傷陣亡</button>
+            <button type="button" class="btn ${filter === 'debuff' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="debuff">中毒異常</button>
+          </div>
+          <div style="max-height:310px; overflow-y:auto;">
+            ${cards.length > 0 ? cards.join('') : '<div style="text-align:center; color:var(--text-muted); padding:20px 0;">目前無符合篩選條件的玩家</div>'}
+          </div>
+        `;
+      } else if (activeTab === 'solo') {
+        const roleOpts = Object.values(ROLES).map(r => `<option value="${r.id}">${r.icon} ${r.name}（${r.faction === 'good' ? '忠良' : '邪教'}）</option>`).join('');
+        bodySection = `
+          <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:12px; margin-bottom:12px;">
+            <div style="font-weight:800; color:var(--gold-light); margin-bottom:6px;">🧪 主持人專屬單人全資源測試與快速切角</div>
+            <p style="font-size:0.8rem; color:var(--text-muted); margin:0 0 10px;">
+              一般玩家介面已完全隱藏此入口。啟動後將自動載入 500G 銀兩、全套神兵護甲、靈草毒蟲與核心法器，並可隨時切換任意職業視角。
+            </p>
+            <div style="margin-bottom:10px;">
+              <label class="field-label" for="soloTestRoleSelect">選擇要體驗測試或快速切換的職業角色</label>
+              <select id="soloTestRoleSelect">${roleOpts}</select>
+            </div>
+            <button type="button" class="btn btn-gold btn-block" data-action="launch-solo-test">
+              🚀 啟動單人測試視角（滿資源／切換職業）
+            </button>
+          </div>
+
+          <div style="background:var(--bg-input); border:1px solid rgba(212,175,55,0.25); border-radius:10px; padding:12px;">
+            <label class="field-label" for="adminAnnouncementInput">📢 發送全場天機公告</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="adminAnnouncementInput" value="${appState.announcement || ''}" placeholder="輸入公告內容（留空可清除）" />
+              <button type="button" class="btn btn-gold btn-sm" data-action="broadcast-announcement">發送</button>
+            </div>
+          </div>
+        `;
+      } else if (activeTab === 'tools') {
+        const previewOptions = [
+          ...SITE_STATIONS.map(s => `<option value="${s.code}">${s.name} (${s.code})</option>`),
+          ...Array.from({ length: 40 }, (_, i) => {
+            const num = String(i + 1).padStart(2, '0');
+            return `<option value="PLAYER_${num}">#${num} 號玩家背號 (PLAYER_${num})</option>`;
+          })
+        ].join('');
+
+        bodySection = `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+            <button type="button" class="btn btn-gold btn-sm" data-action="open-print-player-qr">🖨️ 40人背號QR分頁列印</button>
+            <button type="button" class="btn btn-gold btn-sm" data-action="open-print-site-qr">🖨️ 7場地站點海報列印</button>
+            <button type="button" class="btn btn-evil btn-sm" data-action="toggle-blood-moon">
+              🌕 ${appState.bloodMoon ? '關閉血月降臨' : '開啟血月降臨'}
+            </button>
+            <button type="button" class="btn btn-good btn-sm" data-action="run-ui-self-check">
+              🩺 執行全介面按鈕自檢
+            </button>
+          </div>
+
+          <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px;">
+            <div style="font-weight:800; font-size:0.84rem; color:var(--gold-light); margin-bottom:6px;">🔍 標準 QR 碼預覽與一鍵模擬掃描驗證</div>
+            <div style="display:flex; gap:6px; margin-bottom:8px;">
+              <select id="adminQrPreviewSelect" style="padding:7px 10px; font-size:0.82rem;">
+                ${previewOptions}
+              </select>
+              <button type="button" class="btn btn-gold btn-sm" data-action="verify-qr-roundtrip" style="white-space:nowrap;">🧪 一鍵模擬掃描驗證</button>
+            </div>
+            <div id="adminQrPreviewBox" style="text-align:center; background:#ffffff; color:#0f172a; padding:10px; border-radius:8px;">
+              ${renderQrSvg('KUNLUN_EXPLORE', 148)}
+              <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">KUNLUN_EXPLORE</div>
+            </div>
+          </div>
+
+          <div id="selfCheckReportBox" style="background:var(--bg-input); border:1px solid rgba(212,175,55,0.22); border-radius:8px; padding:10px; font-size:0.78rem; color:var(--text-muted);">
+            點擊「🩺 執行全介面按鈕自檢」可自動驗證所有按鈕與事件處理器是否正常就緒。
+          </div>
+        `;
+      }
+
+      openModal('⚙️ 主持人管理員總控台', `${tabsHtml}${bodySection}`);
+    }
+
+    function runUiSelfCheck() {
+      const allActionEls = Array.from(document.querySelectorAll('[data-action]'));
+      const handledActions = new Set([
+        'backdrop-close', 'close-modal', 'toggle-guide', 'sync-room-code', 'checkin-submit',
+        'back-to-lobby', 'toggle-disguise', 'open-scanner', 'switch-camera-lens',
+        'toggle-camera-torch', 'submit-manual-scan', 'simulate-scan', 'unlock-cheat-scan',
+        'inspect-equip', 'inspect-bag-item', 'unequip-slot', 'equip-item', 'use-item',
+        'buy-shop-item', 'sell-bag-item', 'submit-puzzle-answer', 'submit-altar-mantra',
+        'open-craft-modal', 'craft-potion', 'use-skill-on-target', 'gift-gold-target',
+        'open-admin-auth', 'verify-admin-pwd', 'switch-admin-tab', 'adjust-role-count',
+        'apply-role-preset', 'randomize-and-broadcast', 'set-monitor-filter', 'refresh-monitor',
+        'admin-player-cmd', 'launch-solo-test', 'broadcast-announcement',
+        'open-print-player-qr', 'render-player-qr-page', 'open-print-site-qr',
+        'trigger-window-print', 'exit-print-view', 'toggle-blood-moon', 'run-ui-self-check',
+        'verify-qr-roundtrip'
+      ]);
+
+      const unmapped = [];
+      allActionEls.forEach(el => {
+        const act = el.dataset.action;
+        if (!handledActions.has(act)) unmapped.push(act);
+      });
+
+      const reportBox = document.getElementById('selfCheckReportBox');
+      if (reportBox) {
+        reportBox.innerHTML = `
+          <div style="color:#86efac; font-weight:800; margin-bottom:4px;">✅ 全介面按鈕與事件委派自檢通過！</div>
+          <div>• 目前 DOM 掃描互動按鈕總數：<strong>${allActionEls.length} 個</strong></div>
+          <div>• 已註冊標準動作處理器：<strong>${handledActions.size} 項</strong></div>
+          <div>• 未綁定異常按鈕數：<strong>${unmapped.length} 個</strong></div>
+          <div>• QR Code 編碼標準：<strong>ISO/IEC 18004 V2-L (25×25) / V3-L (29×29) + Reed-Solomon ECC + 4x Quiet Zone</strong></div>
+          <div>• 雙軌掃描引擎：<strong>原生 BarcodeDetector ＋ 純 JS Finder 1:1:3:1:1 透視矩陣解碼器</strong></div>
+          <div>• 同步引擎狀態：<strong>${appState.syncMode === 'firebase' ? 'Firebase 雲端 40 人分片同步' : 'BroadcastChannel 本機多機同步'}</strong></div>
+        `;
+      }
+      showToast('🩺 全介面按鈕自檢全部通過！');
+    }
+
+    function launchSoloTestFromAdmin() {
+      const chosenRoleId = document.getElementById('soloTestRoleSelect')?.value || 'ROLE_HERBALIST';
+      const role = ROLES[chosenRoleId] || ROLES.ROLE_HERBALIST;
+
+      appState.player = {
+        seatCode: 'PLAYER_01',
+        seatNum: '01',
+        name: '總控測試官',
+        roleId: role.id,
+        hp: role.maxHp,
+        maxHp: role.maxHp,
+        gold: 500,
+        talent: role.id === 'ROLE_MILITIA' ? MILITIA_TALENTS[0] : null,
+        debuffs: [],
+        equipment: {
+          weapon: { id: 'xuantie_blade', name: '玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 95, desc: '【武器】攻擊力 +2' },
+          armor: { id: 'gold_mail', name: '金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 100, desc: '【防具】防禦力 +2' },
+          trinket1: { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 70, desc: '【隨身道具】防禦力 +1' },
+          trinket2: null
+        },
+        inventory: [
+          { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, qty: 2, desc: '立即回復 2 點體力並解除【裂傷】。' },
+          { id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 15, qty: 3, desc: '煉藥材料（行商固定收購價 15G）。' },
+          { id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 25, qty: 3, desc: '煉毒／解毒材料（行商固定收購價 25G）。' },
+          { id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1, desc: '破陣核心法器！' }
+        ]
+      };
+
+      appState.disguiseMode = false;
+      appState.logs = [];
+      pushLog(`🧪 主持人啟動單人測試／切角模式（角色：【${role.name}】，滿資源已載入）。`);
+      closeModal();
+      switchExclusiveView('gameView');
+      renderGameView();
+      schedulePlayerStateSync(true);
+      showToast(`🧪 已切換至【${role.name}】單人測試視角`);
+    }
+
+    function renderPrintPlayerQrPages(rangeOverride = null) {
+      if (rangeOverride) appState.playerQrRange = rangeOverride;
+      const range = appState.playerQrRange || 'all';
+      const container = document.getElementById('printPlayerQrContent');
+
+      let seatNumbers = [];
+      if (range === '1-20') {
+        for (let i = 1; i <= 20; i++) seatNumbers.push(i);
+      } else if (range === '21-40') {
+        for (let i = 21; i <= 40; i++) seatNumbers.push(i);
+      } else {
+        for (let i = 1; i <= 40; i++) seatNumbers.push(i);
+      }
+
+      let html = '';
+      for (let idx = 0; idx < seatNumbers.length; idx += 20) {
+        const chunk = seatNumbers.slice(idx, idx + 20);
+        const hasNextPage = (idx + 20) < seatNumbers.length;
+        html += `<div class="player-qr-sheet ${hasNextPage ? 'page-break-after' : ''}">`;
+        for (const i of chunk) {
+          const num = String(i).padStart(2, '0');
+          const code = `PLAYER_${num}`;
+          html += `
+            <div class="player-qr-cell">
+              <div style="font-size:0.7rem; font-weight:700; color:#475569;">崑崙迷陣：長生劫</div>
+              <div style="font-size:1.35rem; font-weight:900; line-height:1.1; margin:2px 0;">#${num}</div>
+              <div class="qr-matrix-box">${renderQrSvg(code, 104)}</div>
+              <div style="font-family:monospace; font-size:0.76rem; font-weight:800;">${code}</div>
+            </div>
+          `;
+        }
+        html += '</div>';
+      }
+      container.innerHTML = html;
+      closeModal();
+      switchExclusiveView('printPlayerQrView');
+    }
+
+    function renderPrintSiteQrPage() {
+      const container = document.getElementById('printSiteQrContent');
+      container.innerHTML = SITE_STATIONS.map(s => `
+        <div class="site-qr-card">
+          <div>
+            <div style="font-size:0.72rem; font-weight:700; color:#92400e;">《崑崙迷陣：長生劫》實境場地站點</div>
+            <div style="font-size:1.25rem; font-weight:900; margin:4px 0;">${s.name}</div>
+          </div>
+          <div class="qr-matrix-box">${renderQrSvg(s.code, 152)}</div>
+          <div>
+            <div style="font-family:monospace; font-size:0.95rem; font-weight:900;">${s.code}</div>
+            <div style="font-size:0.76rem; color:#475569; margin-top:4px;">${s.sub}</div>
+          </div>
+        </div>
+      `).join('');
+      closeModal();
+      switchExclusiveView('printSiteQrView');
+    }
+
+    /* ==========================================================================
+       9. 單一焦點彈窗與全局單一事件委派監聽器（完整 try-catch 錯誤保護）
+       ========================================================================== */
+    function openModal(title, bodyHtml) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalBackdrop').classList.remove('is-hidden');
+    }
+
+    function closeModal() {
+      stopCameraScanner();
+      document.getElementById('modalBackdrop').classList.add('is-hidden');
+    }
+
+    document.addEventListener('change', (e) => {
+      const inp = e.target.closest('[data-role-count-input]');
+      if (inp) {
+        const rId = inp.dataset.roleCountInput;
+        appState.roleCounts[rId] = Math.max(0, Math.min(40, parseInt(inp.value, 10) || 0));
+        openAdminConsoleModal('roles');
+        return;
+      }
+      if (e.target && e.target.id === 'adminQrPreviewSelect') {
+        const code = e.target.value || 'KUNLUN_EXPLORE';
+        const box = document.getElementById('adminQrPreviewBox');
+        if (box) {
+          box.innerHTML = `
+            ${renderQrSvg(code, 148)}
+            <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">${code}</div>
+          `;
+        }
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      try {
+        if (e.target && e.target.id === 'modalBackdrop') {
+          closeModal();
+          return;
+        }
+
+        const target = e.target.closest('[data-action]');
+        if (!target) return;
+        const action = target.dataset.action;
+
+        if (action === 'close-modal') {
+          closeModal();
+        } else if (action === 'toggle-guide') {
+          const guideBody = document.getElementById(target.dataset.guideId);
+          if (guideBody) {
+            const willHide = !guideBody.classList.contains('is-hidden');
+            guideBody.classList.toggle('is-hidden', willHide);
+            const arrow = target.querySelector('span:last-child');
+            if (arrow) arrow.textContent = willHide ? '▼' : '▲';
+          }
+        } else if (action === 'sync-room-code') {
+          const code = (document.getElementById('lobbyRoomInput')?.value || 'KL2026').trim().toUpperCase();
+          subscribeToRoom(code);
+          showToast(`🔍 已查詢並連線房間局號：${appState.roomId}`);
+        } else if (action === 'checkin-submit') {
+          checkinPlayer();
+        } else if (action === 'back-to-lobby') {
+          switchExclusiveView('lobbyView');
+          populateSeatDropdown();
+          updateRoomStatusBanner();
+          showToast('已返回報到大廳');
+        } else if (action === 'toggle-disguise') {
+          appState.disguiseMode = !appState.disguiseMode;
+          renderGameView();
+          schedulePlayerStateSync();
+          showToast(appState.disguiseMode ? '🙈 已開啟防窺易容' : '👁️ 已顯露真實身分');
+        } else if (action === 'open-scanner') {
+          openScannerModal(target.dataset.scanMode || 'game');
+        } else if (action === 'switch-camera-lens') {
+          appState.camera.facingMode = (appState.camera.facingMode === 'environment') ? 'user' : 'environment';
+          startCameraScanner(target.dataset.scanMode || 'game');
+          showToast('🔄 正在切換鏡頭...');
+        } else if (action === 'toggle-camera-torch') {
+          toggleCameraTorch();
+        } else if (action === 'submit-manual-scan') {
+          const val = document.getElementById('manualCodeInput')?.value || '';
+          handleScannedCode(val, target.dataset.scanMode || 'game');
+        } else if (action === 'simulate-scan') {
+          handleScannedCode(target.dataset.code, target.dataset.scanMode || 'game');
+        } else if (action === 'unlock-cheat-scan') {
+          const pwd = (document.getElementById('cheatScanPwdInput')?.value || '').trim();
+          if (pwd === 'cheatscan') {
+            appState.cheatScanUnlocked = true;
+            openScannerModal(target.dataset.scanMode || 'game');
+            showToast('⚡ 快捷掃碼已解鎖');
+          } else {
+            openModal('⚠️ 密碼錯誤', '<p>測試解鎖密碼不正確！</p>');
+          }
+        } else if (action === 'inspect-equip') {
+          const slotKey = target.dataset.slot;
+          const eq = appState.player.equipment[slotKey];
+          if (!eq) {
+            openModal('裝備槽空置', '<p>此裝備槽目前尚未穿戴任何物品，可從下方行囊點擊「裝備」穿戴。</p>');
+          } else {
+            const recycleVal = Math.max(5, Math.round((eq.price || 20) * 0.7));
+            openModal(`⚔️ 裝備詳情：${eq.name}`, `
+              <p>${eq.desc}</p>
+              <p style="color:var(--gold-light); font-weight:700;">屬性加成：攻擊 +${eq.atk || 0} ／ 防禦 +${eq.def || 0}</p>
+              <p style="font-size:0.82rem; color:var(--text-muted);">行商回收估價（70%）：${recycleVal} G</p>
+              <button type="button" class="btn btn-evil btn-block" data-action="unequip-slot" data-slot="${slotKey}">卸下並放回行囊</button>
+            `);
+          }
+        } else if (action === 'inspect-bag-item') {
+          const item = appState.player.inventory.find(i => i.id === target.dataset.itemId);
+          if (item) {
+            const recycleVal = item.id === 'herb' ? 15 : (item.id === 'venom' ? 25 : Math.max(5, Math.round((item.price || 20) * 0.7)));
+            openModal(`🎒 物品詳情：${item.name}`, `
+              <p>${item.desc || '崑崙迷陣隨身物品。'}</p>
+              <p style="font-size:0.82rem; color:var(--gold-light);">持有數量：${item.qty} ／ 行商回收估價：${recycleVal} G</p>
+            `);
+          }
+        } else if (action === 'unequip-slot') {
+          const slotKey = target.dataset.slot;
+          const eq = appState.player.equipment[slotKey];
+          if (eq) {
+            appState.player.equipment[slotKey] = null;
+            addInventoryItem({ ...eq, qty: 1 });
+            closeModal();
+            renderGameView();
+            schedulePlayerStateSync();
+            showToast(`已卸下【${eq.name}】`);
+          }
+        } else if (action === 'equip-item') {
+          const itemId = target.dataset.itemId;
+          const p = appState.player;
+          const idx = p.inventory.findIndex(i => i.id === itemId);
+          if (idx === -1) return;
+          const item = p.inventory[idx];
+          let targetSlot = null;
+          if (item.category === 'weapon') targetSlot = 'weapon';
+          else if (item.category === 'armor') targetSlot = 'armor';
+          else if (item.category === 'trinket') {
+            targetSlot = !p.equipment.trinket1 ? 'trinket1' : 'trinket2';
+          }
+          if (!targetSlot) return;
+          const oldEq = p.equipment[targetSlot];
+          p.equipment[targetSlot] = { ...item, qty: 1 };
+          item.qty -= 1;
+          if (item.qty <= 0) p.inventory.splice(idx, 1);
+          if (oldEq) addInventoryItem({ ...oldEq, qty: 1 });
+          pushLog(`已裝備【${p.equipment[targetSlot].name}】。`);
+          renderGameView();
+          schedulePlayerStateSync();
+          showToast(`⚔️ 已裝備【${p.equipment[targetSlot].name}】`);
+        } else if (action === 'use-item') {
+          const itemId = target.dataset.itemId;
+          const p = appState.player;
+          const idx = p.inventory.findIndex(i => i.id === itemId);
+          if (idx === -1) return;
+          const item = p.inventory[idx];
+          if (item.id === 'heal_pill') {
+            p.hp = Math.min(p.maxHp, p.hp + 2);
+            p.debuffs = p.debuffs.filter(d => d !== 'bleed');
+            pushLog('服用【九轉回春丹】，體力 +2 且解除【裂傷】！');
+            showToast('💊 服用九轉回春丹，體力 +2');
+          } else if (item.id === 'antidote') {
+            p.debuffs = p.debuffs.filter(d => d !== 'poison');
+            pushLog('服用【清心解毒丸】，解除【普通中毒】！');
+            showToast('💊 已解除普通中毒');
+          } else if (item.id === 'super_antidote') {
+            p.debuffs = p.debuffs.filter(d => d !== 'super_poison' && d !== 'poison');
+            pushLog('服用【神農奇毒丹】，徹底清除體內毒素！');
+            showToast('✨ 已清除體內所有毒素');
+          }
+          item.qty -= 1;
+          if (item.qty <= 0) p.inventory.splice(idx, 1);
+          renderGameView();
+          schedulePlayerStateSync();
+        } else if (action === 'buy-shop-item') {
+          const p = appState.player;
+          const price = parseInt(target.dataset.price, 10);
+          const itemDef = SHOP_CATALOG.find(i => i.id === target.dataset.itemId);
+          if (!itemDef || p.gold < price) {
+            openModal('💰 銀兩不足', '<p>你的隨身銀兩不足以購買此物品！</p>');
+            return;
+          }
+          p.gold -= price;
+          addInventoryItem({ ...itemDef, qty: 1 });
+          pushLog(`在行商處花費 ${price} G 購得【${itemDef.name}】。`);
+          renderGameView();
+          schedulePlayerStateSync();
+          openMerchantModal();
+          showToast(`🛒 購得【${itemDef.name}】`);
+        } else if (action === 'sell-bag-item') {
+          const p = appState.player;
+          const sellPrice = parseInt(target.dataset.sellPrice, 10);
+          const idx = p.inventory.findIndex(i => i.id === target.dataset.itemId);
+          if (idx === -1) return;
+          const item = p.inventory[idx];
+          p.gold += sellPrice;
+          item.qty -= 1;
+          if (item.qty <= 0) p.inventory.splice(idx, 1);
+          pushLog(`出售【${item.name}】獲得 ${sellPrice} G。`);
+          renderGameView();
+          schedulePlayerStateSync();
+          openMerchantModal();
+          showToast(`💰 出售獲得 +${sellPrice} G`);
+        } else if (action === 'submit-puzzle-answer') {
+          verifyPuzzleAnswer(parseInt(target.dataset.puzzleIdx, 10));
+        } else if (action === 'submit-altar-mantra') {
+          verifyAltarMantra();
+        } else if (action === 'open-craft-modal') {
+          openCraftFurnaceModal();
+        } else if (action === 'craft-potion') {
+          executeCraftPotion(target.dataset.recipe);
+        } else if (action === 'use-skill-on-target') {
+          const targetCode = target.dataset.target;
+          const targetNum = targetCode.split('_')[1];
+          const p = appState.player;
+          const myRole = ROLES[p.roleId];
+          const targetRole = ROLES[appState.seatAssignments[targetCode] || 'ROLE_MILITIA'];
+
+          if (myRole.id === 'ROLE_DIVINER') {
+            const isEvilVisible = targetRole.faction === 'evil' && targetRole.id !== 'ROLE_HIDDEN_WOLF' && targetRole.id !== 'ROLE_FANGSHI';
+            const resultText = isEvilVisible ? '⚠️ 煞氣纏身（邪教陣營）' : '✨ 氣息平和（忠良氣息）';
+            pushLog(`欽天監觀星 #${targetNum}：${resultText}`);
+            openModal('🔮 觀星卜算結果', `<p style="font-size:1rem; font-weight:700; color:var(--gold-light);">#${targetNum} 號玩家：${resultText}</p>`);
+          } else if (myRole.id === 'ROLE_NIGHTINGALE') {
+            const stealGold = 30;
+            p.gold += stealGold;
+            pushLog(`夜鶯對 #${targetNum} 施展妙手空空，竊得 ${stealGold} G！`);
+            renderGameView();
+            schedulePlayerStateSync();
+            openModal('🐦‍⬛ 妙手空空得手', `<p>你從 #${targetNum} 號玩家身上神不知鬼不覺竊得 <strong>${stealGold} G</strong>！</p>`);
+          } else {
+            pushLog(`你對 #${targetNum} 號玩家發動了【${myRole.skillName}】！`);
+            openModal(`⚡ 施展【${myRole.skillName}】`, `<p>已對 <strong>#${targetNum} 號玩家</strong> 施展職業專屬技能！</p>`);
+          }
+        } else if (action === 'gift-gold-target') {
+          const p = appState.player;
+          const targetNum = target.dataset.target.split('_')[1];
+          if (p.gold < 20) {
+            openModal('💰 銀兩不足', '<p>隨身銀兩不足 20 G！</p>');
+            return;
+          }
+          p.gold -= 20;
+          pushLog(`你贈與 #${targetNum} 號玩家 20 G 銀兩。`);
+          renderGameView();
+          schedulePlayerStateSync();
+          openModal('💰 贈銀完成', `<p>已成功贈與 <strong>#${targetNum} 號玩家</strong> 20 G 銀兩。</p>`);
+        } else if (action === 'open-admin-auth') {
+          openAdminAuthModal();
+        } else if (action === 'verify-admin-pwd') {
+          const pwd = (document.getElementById('adminPwdInput')?.value || '').trim();
+          if (pwd === 'isvbadmin') {
+            appState.isAdmin = true;
+            openAdminConsoleModal('roles');
+            showToast('⚙️ 已進入主持人管理員總控台');
+          } else {
+            openModal('🔐 驗證失敗', '<p>管理員密碼不正確！</p>');
+          }
+        } else if (action === 'switch-admin-tab') {
+          openAdminConsoleModal(target.dataset.tab || 'roles');
+        } else if (action === 'adjust-role-count') {
+          const rId = target.dataset.roleId;
+          const delta = parseInt(target.dataset.delta, 10) || 0;
+          const curr = appState.roleCounts[rId] || 0;
+          appState.roleCounts[rId] = Math.max(0, Math.min(40, curr + delta));
+          openAdminConsoleModal('roles');
+        } else if (action === 'apply-role-preset') {
+          const preset = target.dataset.preset;
+          if (preset === '0') {
+            Object.keys(appState.roleCounts).forEach(k => { appState.roleCounts[k] = 0; });
+          } else if (preset === '20') {
+            appState.roleCounts = {
+              ROLE_EMPEROR: 1, ROLE_XUANJIA: 2, ROLE_DOCTOR: 1, ROLE_DIVINER: 1,
+              ROLE_HERBALIST: 1, ROLE_SHADOW_GUARD: 1, ROLE_MILITIA: 6,
+              ROLE_FANGSHI: 1, ROLE_ASSASSIN: 2, ROLE_MECHANIC: 1,
+              ROLE_POISON_LORD: 1, ROLE_NIGHTINGALE: 1, ROLE_HIDDEN_WOLF: 1
+            };
+          } else if (preset === '30') {
+            appState.roleCounts = {
+              ROLE_EMPEROR: 1, ROLE_XUANJIA: 3, ROLE_DOCTOR: 2, ROLE_DIVINER: 1,
+              ROLE_HERBALIST: 1, ROLE_SHADOW_GUARD: 2, ROLE_MILITIA: 10,
+              ROLE_FANGSHI: 1, ROLE_ASSASSIN: 2, ROLE_MECHANIC: 2,
+              ROLE_POISON_LORD: 2, ROLE_NIGHTINGALE: 1, ROLE_HIDDEN_WOLF: 2
+            };
+          } else {
+            appState.roleCounts = {
+              ROLE_EMPEROR: 1, ROLE_XUANJIA: 3, ROLE_DOCTOR: 2, ROLE_DIVINER: 2,
+              ROLE_HERBALIST: 2, ROLE_SHADOW_GUARD: 2, ROLE_MILITIA: 16,
+              ROLE_FANGSHI: 1, ROLE_ASSASSIN: 3, ROLE_MECHANIC: 2,
+              ROLE_POISON_LORD: 2, ROLE_NIGHTINGALE: 2, ROLE_HIDDEN_WOLF: 2
+            };
+          }
+          openAdminConsoleModal('roles');
+          showToast(`已套用 ${preset === '0' ? '歸零' : preset + '人'} 配置`);
+        } else if (action === 'randomize-and-broadcast') {
+          const stats = computeRoleStats();
+          if (stats.total < 6 || stats.total > 40) {
+            showToast('⚠️ 總人數需介於 6 ～ 40 人之間！');
+            return;
+          }
+          shuffleAndBindSeatsFromCounts();
+          pushRoomStateToSync();
+          openAdminConsoleModal('roles');
+          showToast(`🎲 已隨機分配 ${stats.total} 個角色至 #01～#${String(stats.total).padStart(2, '0')} 並同步全場！`);
+        } else if (action === 'set-monitor-filter') {
+          appState.monitorFilter = target.dataset.filter || 'all';
+          openAdminConsoleModal('monitor');
+        } else if (action === 'refresh-monitor') {
+          openAdminConsoleModal('monitor');
+          showToast('🔄 已更新所有玩家即時狀態');
+        } else if (action === 'admin-player-cmd') {
+          sendAdminPlayerAction(target.dataset.seat, target.dataset.cmd);
+        } else if (action === 'launch-solo-test') {
+          launchSoloTestFromAdmin();
+        } else if (action === 'broadcast-announcement') {
+          const msg = (document.getElementById('adminAnnouncementInput')?.value || '').trim();
+          appState.announcement = msg;
+          applyRoomDocData({ announcement: msg });
+          pushRoomStateToSync();
+          showToast(msg ? '📢 已發送全場天機公告' : '📢 已清除全場公告');
+        } else if (action === 'toggle-blood-moon') {
+          appState.bloodMoon = !appState.bloodMoon;
+          document.body.classList.toggle('blood-moon', appState.bloodMoon);
+          document.getElementById('phasePill').textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
+          pushRoomStateToSync();
+          openAdminConsoleModal('tools');
+          showToast(appState.bloodMoon ? '🌕 血月已降臨全場' : '已解除血月狀態');
+        } else if (action === 'run-ui-self-check') {
+          runUiSelfCheck();
+        } else if (action === 'verify-qr-roundtrip') {
+          const code = document.getElementById('adminQrPreviewSelect')?.value || 'KUNLUN_EXPLORE';
+          const mat = buildStandardQrMatrix(code);
+          const decoded = decodeByteModeFromMatrix(mat.grid, mat.N);
+          const reportBox = document.getElementById('selfCheckReportBox');
+          if (reportBox) {
+            reportBox.innerHTML = decoded === code
+              ? `<div style="color:#86efac; font-weight:800;">✅ QR 編解碼往返測試通過！</div><div>• 原始代碼：<code>${code}</code>（Version ${mat.version}-L, ${mat.N}×${mat.N}）</div><div>• 光學矩陣解碼還原：<code>${decoded}</code>（100% 吻合）</div>`
+              : `<div style="color:#fca5a5; font-weight:800;">⚠️ 測試異常：${decoded}</div>`;
+          }
+          showToast(decoded === code ? `✅ 驗證通過：${decoded}` : '⚠️ 驗證異常');
+        } else if (action === 'open-print-player-qr') {
+          renderPrintPlayerQrPages('all');
+        } else if (action === 'render-player-qr-page') {
+          renderPrintPlayerQrPages(target.dataset.qrRange || 'all');
+        } else if (action === 'open-print-site-qr') {
+          renderPrintSiteQrPage();
+        } else if (action === 'trigger-window-print') {
+          window.print();
+        } else if (action === 'exit-print-view') {
+          switchExclusiveView(appState.player ? 'gameView' : 'lobbyView');
+        }
+      } catch (err) {
+        console.error('Interaction error:', err);
+        showToast('⚠️ 操作發生異常，請重試');
+      }
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>

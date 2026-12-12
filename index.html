@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b090e" />
+  <meta name="description" content="《崑崙迷陣：長生劫》40 人實境互動網頁遊戲 — 掃碼探索、陣營對抗、四象破陣。" />
+  <title>《崑崙迷陣：長生劫》40人實境互動網頁遊戲</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./assets/css/style.css" />
+</head>
+<body>
+
+  <!-- Toast 即時狀態提示 -->
+  <div id="toastBanner" class="is-hidden"></div>
+
+  <!-- ==================== 頂部導覽列 ==================== -->
+  <header id="topHeader" class="topbar no-print">
+    <div class="brand-title">
+      <span>⛩️ 崑崙迷陣：長生劫</span>
+      <span id="phasePill" class="phase-pill">迷陣探索期</span>
+      <span id="syncModeBadge" class="sync-badge local">
+        <span class="sync-dot"></span>
+        <span id="syncModeText">連線初始化...</span>
+      </span>
+      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.0.0</span>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button type="button" class="btn btn-dark btn-sm" data-action="open-admin-auth">⚙️ 管理員總控台</button>
+    </div>
+  </header>
+
+  <!-- ==================== 視圖一：報到候陣大廳 (#lobbyView) ==================== -->
+  <main id="lobbyView" class="container">
+    <div class="guide-card">
+      <div class="guide-header" data-action="toggle-guide" data-guide-id="lobbyGuideBody">
+        <span>📜 遊戲背景與實境玩法速覽（點擊展開 / 收合）</span>
+        <span>▲</span>
+      </div>
+      <div id="lobbyGuideBody" class="guide-body">
+        <p><strong>【背景故事】</strong>傳說崑崙山深處藏有上古「八門長生陣」，得之可長生不老。大夏皇帝微服率百官護衛入山尋藥，卻遭方士率領邪道勢力設伏圍困，天子身中奇毒、退路斷絕！</p>
+        <p><strong>【兩大陣營勝利條件】</strong></p>
+        <p>• <strong>忠良陣營（皇帝、玄甲軍、太醫、欽天監、百草先生、影衛、民兵）</strong>：保護皇帝存活，集齊<strong>東青龍、南朱雀、西白虎、北玄武</strong>四座殘碑秘數，再從<strong>方士</strong>身上奪得【崑崙陣眼核心】，前往祭壇輸入 6 位五行真言破陣！</p>
+        <p>• <strong>邪教／隱藏陣營（方士、刺客、千機魔匠、五毒教主、夜鶯、隱狼）</strong>：暗中潛伏阻撓破陣，在迷陣內合力刺殺<strong>皇帝</strong>即可奪取長生陣大權！</p>
+        <p><strong>【40人跨裝置連線說明】</strong>最多 40 部手機同時輸入相同房間局號即可即時進入同一房間並同步狀態。</p>
+      </div>
+    </div>
+
+    <div id="roomBroadcastBox" class="card is-hidden" style="border-color:var(--border-gold-strong); background:rgba(212,175,55,0.08);">
+      <div style="font-size:0.82rem; font-weight:800; color:var(--gold-light);">📢 主持人全場公告</div>
+      <div id="roomBroadcastText" style="font-size:0.84rem; margin-top:4px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">🏮 入陣報到・領取天命背號</h2>
+        <span id="lobbyCapacityTag" style="font-size:0.75rem; color:var(--gold-light); font-weight:700;">本局配置：40 人</span>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label class="field-label" for="lobbyRoomInput">房間局號（多部裝置請輸入相同局號，例如 KL2026）</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="lobbyRoomInput" value="KL2026" maxlength="20" placeholder="例如：KL2026" style="text-transform:uppercase;" />
+          <button type="button" class="btn btn-dark btn-sm" data-action="sync-room-code" style="white-space:nowrap;">🔍 查詢房間狀態</button>
+        </div>
+        <div id="roomStatusSummary" class="room-status-pill">
+          <span>房間局號：<strong style="color:var(--gold-light);">KL2026</strong></span>
+          <span>已報到：<strong style="color:#86efac;">0 / 40</strong> 人</span>
+        </div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label class="field-label" for="lobbySeatSelect">選擇你的玩家背號</label>
+        <select id="lobbySeatSelect"></select>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label class="field-label" for="lobbyNameInput">真實姓名 / 角色暱稱</label>
+        <input type="text" id="lobbyNameInput" placeholder="請輸入你的真實姓名（必填）" maxlength="16" />
+      </div>
+      <button type="button" class="btn btn-gold btn-block" data-action="checkin-submit">
+        📜 進入房間並領取身份
+      </button>
+      <div style="margin-top:10px;">
+        <button type="button" class="btn btn-dark btn-block btn-sm" data-action="open-scanner" data-scan-mode="checkin">
+          📷 掃描背號 QR Code 快速報到
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== 視圖二：主遊戲畫面 (#gameView) ==================== -->
+  <main id="gameView" class="container is-hidden">
+    <div id="gameBroadcastBox" class="card is-hidden" style="border-color:var(--border-gold-strong); padding:10px 14px;">
+      <div style="font-size:0.8rem; font-weight:800; color:var(--gold-light);">📢 主持人全場公告：<span id="gameBroadcastText" style="font-weight:500; color:var(--text-main);"></span></div>
+    </div>
+
+    <div class="guide-card">
+      <div class="guide-header" data-action="toggle-guide" data-guide-id="gameGuideBody">
+        <span>📜 遊戲背景與規則速覽（點擊展開 / 收合）</span>
+        <span>▼</span>
+      </div>
+      <div id="gameGuideBody" class="guide-body is-hidden">
+        <p>• <strong>防窺易容</strong>：未點擊「顯露真身」前，介面固定顯示「民兵（忠良陣營）」與 <code>6 / 6 ❤️</code>（皇帝受所有傷害加倍）。</p>
+        <p>• <strong>秘境探索</strong>：掃描 <code>KUNLUN_EXPLORE</code> 冷卻 30 秒（民兵「腳力」20 秒），採集靈草、毒蟲或尋獲銀兩。</p>
+        <p>• <strong>行商買賣</strong>：掃描 <code>KUNLUN_MERCHANT</code> 買賣丹藥與裝備，裝備與道具享<strong>原價 70%</strong> 回收。</p>
+      </div>
+    </div>
+
+    <!-- 角色狀態與防窺易容 -->
+    <section class="card">
+      <div class="identity-banner">
+        <div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span id="hudSeatBadge" class="seat-badge">#01</span>
+            <strong id="hudPlayerName" style="font-size:1.05rem;">玩家</strong>
+            <span id="hudFactionTag" class="faction-tag faction-good">忠良陣營</span>
+          </div>
+          <div style="margin-top:6px; display:flex; align-items:center; gap:8px;">
+            <span id="hudRoleIcon" style="font-size:1.5rem;">🛡️</span>
+            <div>
+              <div id="hudRoleName" style="font-size:1.08rem; font-weight:800; color:var(--gold-light);">民兵</div>
+              <div id="hudRolePassive" style="font-size:0.76rem; color:var(--text-muted);">天賦說明</div>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="disguiseToggleBtn" class="btn btn-dark btn-sm" data-action="toggle-disguise">
+          👁️ 顯露真身
+        </button>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-label">當前體力</div>
+          <div id="hudHpVal" class="stat-val" style="color:#f87171;">6 / 6 ❤️</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">隨身銀兩</div>
+          <div id="hudGoldVal" class="stat-val">60 G</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">攻防加成</div>
+          <div id="hudCombatVal" class="stat-val">攻+0 / 防+0</div>
+        </div>
+      </div>
+
+      <div id="hudDebuffBox" style="margin-top:10px;"></div>
+
+      <div id="mainActionGrid" style="display:grid; grid-template-columns:1fr; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-gold" data-action="open-scanner" data-scan-mode="game">
+          📷 開啟相機掃描實境 QR Code
+        </button>
+        <button type="button" class="btn btn-dark is-hidden" data-action="open-craft-modal" id="craftEntryBtn">
+          ⚗️ 煉藥／製毒爐
+        </button>
+      </div>
+    </section>
+
+    <!-- 角色專屬技能與命格權限 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">✨ 角色專屬技能與命格權限</h3>
+      </div>
+      <div id="roleSkillPanel"></div>
+    </section>
+
+    <!-- 四格裝備槽 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">⚔️ 隨身裝備槽（點擊檢視詳情與估價）</h3>
+      </div>
+      <div id="equipSlotsGrid" class="equip-grid"></div>
+    </section>
+
+    <!-- 隨身行囊 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">🎒 隨身行囊與採集物資</h3>
+        <span id="bagCountBadge" style="font-size:0.75rem; color:var(--text-muted);">0 類</span>
+      </div>
+      <div id="inventoryList"></div>
+    </section>
+
+    <!-- 四象殘碑拓印與八門陣眼進度 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">🧭 四象殘碑拓印與破陣進度</h3>
+      </div>
+      <div id="fourSymbolsGrid" class="four-grid"></div>
+      <div style="margin-top:10px; font-size:0.78rem; color:var(--text-muted); background:var(--bg-input); padding:10px; border-radius:8px;">
+        ⛩️ <strong>破陣條件</strong>：集齊四象殘碑秘數 ＋ 持有方士掉落之【崑崙陣眼核心】，掃描 <code style="color:var(--gold-light);">KUNLUN_ALTAR</code> 輸入 6 位五行真言即可破陣！
+      </div>
+    </section>
+
+    <!-- 即時迷陣戰報 -->
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">📜 迷陣即時戰報（房間：<span id="hudRoomLabel">KL2026</span>）</h3>
+        <button type="button" class="btn btn-dark btn-sm" data-action="back-to-lobby">返回大廳</button>
+      </div>
+      <div id="eventLogList" class="log-list"></div>
+    </section>
+  </main>
+
+  <!-- ==================== 視圖三：40人背號四欄虛線裁切分頁列印頁 (#printPlayerQrView) ==================== -->
+  <section id="printPlayerQrView" class="is-hidden">
+    <div class="print-toolbar no-print">
+      <div>
+        <strong>🖨️ 40 名玩家背號標準 QR 碼分頁列印（PLAYER_01 ～ PLAYER_40）</strong>
+        <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・A4 縱向列印・每頁 20 張四欄虛線裁切</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="all">全部 40 人</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="1-20">#01～#20</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="21-40">#21～#40</button>
+        <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="exit-print-view">返回遊戲</button>
+      </div>
+    </div>
+    <div id="printPlayerQrContent"></div>
+  </section>
+
+  <!-- ==================== 視圖四：7個場地站點雙欄海報列印頁 (#printSiteQrView) ==================== -->
+  <section id="printSiteQrView" class="is-hidden">
+    <div class="print-toolbar no-print">
+      <div>
+        <strong>🖨️ 7 個實境場地站點標準 QR 碼雙欄海報列印頁</strong>
+        <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・包含探索點、迷陣行商、四象殘碑（1～4）與陣眼祭壇</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="exit-print-view">返回遊戲</button>
+      </div>
+    </div>
+    <div id="printSiteQrContent" class="site-qr-sheet"></div>
+  </section>
+
+  <!-- ==================== 單一焦點彈窗 (#modalBackdrop) ==================== -->
+  <div id="modalBackdrop" class="is-hidden" data-action="backdrop-close">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="modalTitle">系統提示</h3>
+        <button type="button" class="btn btn-dark btn-sm" data-action="close-modal">✕ 關閉</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

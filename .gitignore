@@ -1,0 +1,20 @@
+# ── 系統與編輯器 ──────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/
+
+# ── Python（tools/ 內的開發期腳本）─────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ── 建置產物（check_all.py 會重生）─────────────
+build/qrpng/
+
+# ── 相依（本專案無執行期相依，防誤入）─────────
+node_modules/

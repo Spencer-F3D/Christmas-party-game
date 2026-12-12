@@ -1,0 +1,729 @@
+    /* ==========================================================================
+       0. 100% 零外部樣式依賴・東方玄幻暗金古風視覺系統
+       ========================================================================== */
+    :root {
+      --bg-deep: #0b090e;
+      --bg-panel: #15111c;
+      --bg-card: #1e1828;
+      --bg-input: #0e0b13;
+      --border-gold: rgba(212, 175, 55, 0.36);
+      --border-gold-strong: rgba(243, 215, 124, 0.85);
+      --gold-main: #d4af37;
+      --gold-light: #f3d77c;
+      --text-main: #f4ecdc;
+      --text-muted: #a69984;
+      --good-green: #22c55e;
+      --good-bg: rgba(34, 197, 94, 0.14);
+      --evil-red: #ef4444;
+      --evil-bg: rgba(239, 68, 68, 0.16);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.56);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top, #1f172b 0%, var(--bg-deep) 78%);
+      color: var(--text-main);
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Serif TC", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+    }
+
+    body.blood-moon {
+      background: radial-gradient(circle at top, #450b14 0%, #0d0406 82%);
+      --border-gold: rgba(239, 68, 68, 0.52);
+      --gold-main: #f87171;
+      --gold-light: #fecaca;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    /* 頂部狀態列 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(15, 12, 20, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-gold);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-title {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .phase-pill {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid var(--border-gold);
+      color: var(--gold-light);
+      font-weight: 700;
+    }
+
+    .sync-badge {
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px #22c55e;
+    }
+
+    .sync-badge.local .sync-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 6px #f59e0b;
+    }
+
+    body.blood-moon .phase-pill {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
+    .container {
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 14px 12px 92px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.18);
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-md);
+      color: var(--text-main);
+      padding: 11px 12px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--gold-light);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+      text-align: center;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-sm {
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .btn-xs {
+      padding: 5px 8px;
+      font-size: 0.74rem;
+      border-radius: 6px;
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #e5c158 0%, #b58922 100%);
+      color: #161004;
+      border-color: #f6dc87;
+    }
+
+    .btn-dark {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border-gold);
+    }
+
+    .btn-good {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .btn-evil {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.48);
+    }
+
+    /* Toast 即時提示條 */
+    #toastBanner {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      background: rgba(20, 16, 28, 0.96);
+      color: var(--gold-light);
+      border: 1px solid var(--border-gold-strong);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+      max-width: 92vw;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    /* 遊戲背景與玩法速覽折疊卡片 */
+    .guide-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .guide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 800;
+      color: var(--gold-light);
+      font-size: 0.9rem;
+    }
+
+    .guide-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(212, 175, 55, 0.18);
+      font-size: 0.82rem;
+      color: var(--text-main);
+    }
+
+    .guide-body p {
+      margin: 6px 0;
+    }
+
+    /* 房間狀態預檢卡片 */
+    .room-status-pill {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 角色狀態與四格裝備槽 */
+    .identity-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .seat-badge {
+      display: inline-block;
+      background: var(--gold-main);
+      color: #140e02;
+      font-weight: 900;
+      font-size: 0.85rem;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .faction-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .faction-good {
+      background: var(--good-bg);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    .faction-evil {
+      background: var(--evil-bg);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: var(--gold-light);
+      margin-top: 2px;
+    }
+
+    .equip-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .equip-slot {
+      background: var(--bg-card);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius-md);
+      padding: 9px 6px;
+      text-align: center;
+      cursor: pointer;
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .equip-slot.empty {
+      border-style: dashed;
+      opacity: 0.75;
+    }
+
+    .equip-slot-type {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .equip-slot-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      word-break: break-all;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .four-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .four-cell {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      border-radius: var(--radius-md);
+      padding: 10px;
+    }
+
+    .four-cell.solved {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.1);
+    }
+
+    .debuff-pill {
+      display: inline-block;
+      font-size: 0.74rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      margin: 2px 4px 2px 0;
+    }
+
+    .log-list {
+      max-height: 170px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-entry {
+      padding: 6px 8px;
+      background: var(--bg-input);
+      border-radius: 6px;
+      border-left: 2px solid var(--gold-main);
+    }
+
+    /* 單一焦點彈窗 #modalBackdrop */
+    #modalBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(5, 4, 8, 0.86);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold-strong);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.88);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-gold);
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-size: 1.02rem;
+      color: var(--gold-light);
+    }
+
+    /* 總控台分頁與玩家狀態監控卡片 */
+    .admin-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .admin-tab-btn {
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border: 1px solid var(--border-gold);
+      border-radius: 8px;
+      padding: 8px 4px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .admin-tab-btn.active {
+      background: linear-gradient(135deg, #e5c158 0%, #b58922 100%);
+      color: #161004;
+      border-color: #f6dc87;
+    }
+
+    .role-stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.16);
+      border-radius: 8px;
+      margin-bottom: 6px;
+    }
+
+    .stepper-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .stepper-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid var(--border-gold);
+      background: var(--bg-input);
+      color: var(--gold-light);
+      font-weight: 900;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .monitor-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.24);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 0.8rem;
+    }
+
+    .monitor-card.dead {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    /* 即時相機與相片掃描 QR Code 視窗 */
+    .camera-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #050408;
+      border: 2px solid var(--border-gold-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .camera-viewport video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .camera-reticle {
+      position: absolute;
+      inset: 14% 18%;
+      border: 2px solid rgba(243, 215, 124, 0.88);
+      border-radius: 12px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+
+    .camera-scanline {
+      position: absolute;
+      left: 4%;
+      right: 4%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #22c55e, #f3d77c, #22c55e, transparent);
+      box-shadow: 0 0 8px #22c55e;
+      animation: scanSweep 2.2s ease-in-out infinite;
+    }
+
+    @keyframes scanSweep {
+      0%, 100% { top: 6%; }
+      50% { top: 92%; }
+    }
+
+    .camera-status-bar {
+      background: var(--bg-input);
+      border: 1px solid var(--border-gold);
+      color: var(--gold-light);
+      font-size: 0.78rem;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    /* 列印專用互斥視圖 */
+    .print-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #1e293b;
+      color: #fff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    #printPlayerQrView,
+    #printSiteQrView {
+      background: #ffffff;
+      color: #0f172a;
+      min-height: 100vh;
+    }
+
+    .player-qr-sheet {
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 10mm;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .player-qr-cell {
+      border: 1px dashed #64748b;
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .site-qr-sheet {
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 10mm;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .site-qr-card {
+      border: 2px solid #0f172a;
+      border-radius: 10px;
+      padding: 14px 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .qr-matrix-box {
+      background: #ffffff;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      display: inline-block;
+      margin: 6px 0;
+      line-height: 0;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .player-qr-sheet,
+      .site-qr-sheet {
+        padding: 0;
+        max-width: 100%;
+      }
+      .page-break-after {
+        page-break-after: always;
+        break-after: page;
+      }
+    }
