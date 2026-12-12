@@ -16,9 +16,22 @@ import { MqttLite, topicMatches } from './mqttlite.js';
 // 房間狀態用「retain」發布：代理會替每個主題保留最後一則訊息，
 // 後進場的手機一訂閱就立刻拿到現狀，不需要自己做請求／回應握手。
 
+// 代理的選擇不是任意的，而是一個實測結論（2026-12-13）：
+//
+// 這個設計靠 retained 訊息讓後進場的手機立刻拿到現狀。實測發現
+// broker.emqx.io **完全不投遞 retained 訊息**——用 mqtt.js（第三方參考實作，
+// 排除自己封包寫錯的可能）連測三次，監聽端都收不到任何東西；同一支測試腳本
+// 對 broker.hivemq.com 則立刻收到。也就是說：只要連上 EMQX，後進場者就永遠
+// 拿不到牌，而同一台電腦的多個分頁因為有 BroadcastChannel 會互相補狀態，
+// 把這個問題完全遮住——只有「真的拿另一支手機開網頁」才會看到。
+//
+// 因此 HiveMQ 放第一位。EMQX 只當備援，而且一旦退到它，還原現狀就必須靠
+// 下方的 _requestRoomStateSnapshot() 握手，不能指望 retained。
+//
+// 驗證方式（任何人接手都可重跑）：見 README §2.5。
 const DEFAULT_BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://broker.hivemq.com:8884/mqtt'
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://broker.emqx.io:8084/mqtt'
 ];
 
 const TOPIC_ROOT = 'kunlun-maze/v1';
@@ -52,6 +65,9 @@ export function getRoomTopics(roomCode = currentRoom) {
   const r = String(roomCode || '').toUpperCase();
   return {
     room: `${TOPIC_ROOT}/${r}/room`,
+    // 握手用的請求頻道。不帶 retain、也不依賴 retain：後進場者發一則請求，
+    // 任何手上已有房間狀態的頁面就重播一次現狀。這是 retained 失效時的保底。
+    request: `${TOPIC_ROOT}/${r}/req`,
     playersWildcard: `${TOPIC_ROOT}/${r}/players/+`,
     playerPrefix: `${TOPIC_ROOT}/${r}/players/`
   };
@@ -150,6 +166,9 @@ function scheduleReconnect() {
       await resubscribeAll();
       // 重連後立刻補送自己的狀態，避免主持人畫面停在舊資料。
       if (appState.player) schedulePlayerStateSync(true);
+      // 斷線期間可能漏掉發牌。重連後主動要一份現狀，
+      // 而不是假設 retained 會把期間的變化補上（它不會——retain 只保存最後一則）。
+      requestRoomStateSnapshot();
       showToast('✅ 已重新連上同步伺服器');
     } else {
       scheduleReconnect();
@@ -162,10 +181,64 @@ async function resubscribeAll() {
   const t = getRoomTopics();
   try {
     await client.subscribe(t.room);
+    await client.subscribe(t.request);
     await client.subscribe(t.playersWildcard);
   } catch (err) {
     console.warn('Resubscribe failed:', err);
   }
+}
+
+// ── 現狀還原握手 ────────────────────────────────────────────────
+//
+// 原本完全依賴 retained 訊息。實測證明那條路在某些代理上不存在（見上方
+// DEFAULT_BROKERS 的說明），所以補一層顯式握手：
+//   新進場者 → 發布一則 SNAPSHOT_REQUEST → 任何有狀態的頁面回應 SNAPSHOT。
+//
+// 回應者不是主持人，而是「任何手上已有一份帶戳記的牌」的頁面 —— 這樣即使
+// 主持人先離線、只留玩家還開著，後進場者仍能補到同一份牌。
+//
+// 刻意做得保守：回應前打散 0~300ms，避免全場 40 台同時回應造成風暴；
+// 收到後仍走 applyRoomDocData 的戳記比較，所以重複回應是無害的。
+
+const SNAPSHOT_REPLY_MIN_GAP_MS = 400;
+let lastSnapshotReplyAt = 0;
+
+function requestRoomStateSnapshot() {
+  if (!client) return;
+  const t = getRoomTopics();
+  client.publish(t.request, JSON.stringify({
+    type: 'SNAPSHOT_REQUEST',
+    roomCode: appState.roomId,
+    clientId: CLIENT_ID,
+    at: Date.now()
+  }));
+}
+
+function handleSnapshotRequest(msg) {
+  // 自己發出的請求會經由代理回送到自己，不必回應。
+  if (!msg || msg.type !== 'SNAPSHOT_REQUEST') return;
+  if (msg.clientId === CLIENT_ID) return;
+  // 沒有牌可提供的頁面不必回應（例如剛開頁、還什麼都不知道）。
+  const stamp = bestDealStamp || appState.dealStamp || 0;
+  if (stamp === 0 && !appState.player) return;
+  // 全場同時回應會把代理灌爆，所以每台裝置最多每 400ms 回應一次。
+  const now = Date.now();
+  if (now - lastSnapshotReplyAt < SNAPSHOT_REPLY_MIN_GAP_MS) return;
+  lastSnapshotReplyAt = now + Math.floor(Math.random() * 300);
+
+  const t = getRoomTopics();
+  client.publish(t.room, JSON.stringify({
+    roomCode: appState.roomId,
+    totalPlayers: appState.totalPlayers,
+    roleCounts: appState.roleCounts,
+    assignments: stamp > 0 ? appState.seatAssignments : undefined,
+    dealStamp: stamp,
+    bloodMoon: appState.bloodMoon,
+    announcement: appState.announcement || '',
+    updatedAt: Date.now(),
+    seq: roomPublishSeq,
+    replyTo: msg.clientId
+  }), { retain: true });
 }
 
 function initLocalChannel() {
@@ -247,13 +320,25 @@ function ensureRoomDocPublished() {
   // 讓「誰先開誰當莊」自然成立，不必指定主持人先開。
   if (roomWaitTimer) clearTimeout(roomWaitTimer);
   roomWaitTimer = setTimeout(() => {
-    if (!appState.roomExistsRemote) pushRoomStateToSync();
+    if (!appState.roomExistsRemote) {
+      // 先問一輪再自己建：retained 在某些代理上不會送達（見 DEFAULT_BROKERS），
+      // 若不問就自己發，就會出現「明明有人在玩、卻被當成新房間」而蓋掉戳記。
+      requestRoomStateSnapshot();
+      setTimeout(() => {
+        if (!appState.roomExistsRemote) pushRoomStateToSync();
+      }, 1200);
+    }
   }, 2000);
 }
 
 function handleIncoming(topic, msg) {
   if (!msg) return;
   const t = getRoomTopics();
+
+  if (topicMatches(t.request, topic)) {
+    handleSnapshotRequest(msg);
+    return;
+  }
 
   if (topicMatches(t.room, topic)) {
     appState.roomExistsRemote = true;
@@ -279,7 +364,19 @@ export function updateRoomStatusBanner() {
   if (!box) return;
   const checkedCount = Object.keys(appState.remotePlayers).length;
   const cap = appState.totalPlayers || 40;
-  const roomTag = appState.roomExistsRemote ? '（已開局）' : '（自由入陣中）';
+  // 「房間文件存在」不等於「已開局」：任何一個頁面開著就會把房間文件發出去，
+  // 所以剛部署完、還沒有人發牌時，第一位訪客也會看到「已開局」——那是錯的。
+  // 真正代表開局的只有一個東西：主持人發過牌（戳記 > 0）。
+  // 中間狀態（房間有了、牌還沒發）值得分開顯示，因為那正是主持人該按發牌的時機。
+  const dealt = appState.dealStamp > 0 || bestDealStamp > 0;
+  let roomTag;
+  if (dealt) {
+    roomTag = '（已開局）';
+  } else if (appState.roomExistsRemote) {
+    roomTag = '（等待發牌）';
+  } else {
+    roomTag = '（自由入陣中）';
+  }
   box.innerHTML = `
     <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
     <span>已報到：<strong style="color:#86efac;">${checkedCount} / ${cap}</strong> 人</span>

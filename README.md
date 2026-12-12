@@ -1,6 +1,6 @@
 # 《崑崙迷陣：長生劫》— 40 人實境互動網頁遊戲
 
-> 版本 **V1.1.0（MQTT 權威發牌版）** ／ 純靜態網站、零建置、零相依、可直接跑在 GitHub Pages。
+> 版本 **V1.1.1（後進場補狀態修復版）** ／ 純靜態網站、零建置、零相依、可直接跑在 GitHub Pages。
 
 這是一個**手機掃碼驅動的實境（LARP）陣營對抗遊戲**。40 位玩家各自用手機加入同一間房，掃描貼在場地各處的實體 QR Code 來探索、解謎、購物、煉藥、互鬥，最後由忠良陣營「破陣」或邪教陣營「弒君」決出勝負。
 
@@ -63,7 +63,7 @@ python tools/check_all.py         # 改任何東西之前先確認環境是綠�
 預設 40 人配置：皇帝 1、玄甲軍 3、太醫 2、欽天監 2、百草先生 2、影衛 2、民兵 16、方士 1、刺客 3、千機魔匠 2、五毒教主 2、夜鶯 2、隱狼 2。
 （可在 `src/state.js` 的 `roleCounts` 調整，或由管理員總控台即時改。）
 
-### 2.5 發牌與連線（V1.1.0 的核心機制）
+### 2.5 發牌與連線（本專案最需要先理解的一段）
 
 這是本專案最需要先理解的一段，因為它決定「40 人到底能不能一起玩」。
 
@@ -82,12 +82,17 @@ python tools/check_all.py         # 改任何東西之前先確認環境是綠�
 主持人按「🎲 重新發牌」
    └─ 本機洗一份新牌
    └─ dealStamp = Date.now() * 1000 + seq     ← seq 保證同毫秒連按也遞增
-   └─ MQTT publish { retain: true }            ← retain 讓後進場者自動補到
+   └─ MQTT publish { retain: true }            ← 主路徑：後進場者靠這則補到
+   └─ 另有 <room>/req 請求／回應握手            ← 保底：retain 失效時仍能補到
         └─ 全場只接受 dealStamp 更大的一份    ← 連按、雙主持人都會收斂
 ```
 
 **傳輸層**：`src/mqttlite.js` 是 247 行、零依賴的 MQTT 3.1.1 用戶端（手寫 WebSocket 封包）。
-代理預設 `wss://broker.emqx.io:8084/mqtt`（公開、免註冊），`src/sync.js` 的 `BROKERS` 有備援清單。全部連不上才降級 `local`（只支援同一台電腦多分頁）。
+代理順序是 `wss://broker.hivemq.com:8884/mqtt` → `wss://broker.emqx.io:8084/mqtt`，兩者都是公開、免註冊。全部連不上才降級 `local`（只支援同一台電腦多分頁）。
+
+> **代理順序不是任意的，是一個實測結論（V1.1.1）。**
+> `broker.emqx.io` **完全不投遞 retained 訊息**。用第三方參考實作 **mqtt.js** 交叉驗證（排除「自己封包寫錯」的可能）：對 EMQX 發布 retained 後，新的訂閱者在三次獨立試驗中都收不到任何東西；同一支腳本對 HiveMQ 立刻收到。兩個代理的跨客戶端**即時**投遞都正常，差別只在 retained。
+> 因為「後進場者補狀態」就靠 retained，若連上 EMQX，後進場的手機永遠拿不到牌。所以 HiveMQ 排第一，並補了請求／回應握手當保底（`SNAPSHOT_REQUEST` / `SNAPSHOT` 走 `<room>/req`）。回應前打散 0–300ms、每台最多每 400ms 回應一次，避免 40 台同時回應灌爆代理。
 
 **兩個實務守則**：
 
@@ -97,10 +102,25 @@ python tools/check_all.py         # 改任何東西之前先確認環境是綠�
 現場想確認狀態，F12 輸入 `__KL.diagnostics()`：
 
 ```js
-{ mode: 'mqtt', broker: 'wss://broker.emqx.io:8084/mqtt', connected: true,
+{ mode: 'mqtt', broker: 'wss://broker.hivemq.com:8884/mqtt', connected: true,
   room: 'KL2026', remotePlayers: 0, dealStamp: 1797089954450001, ... }
 ```
 
+#### 驗證雲端同步的正確方法（很重要，別用錯方法驗）
+
+**不要用同一台電腦的多個分頁驗同步。** 分頁之間有 `BroadcastChannel` 會互相補狀態，它會把斷掉的 MQTT 路徑完全遮住——看起來同步成功，其實是走本機通道。V1.1.0 就是這樣誤判過，直到真的開第二個瀏覽器 profile 才發現。
+
+正確做法是**隔離的瀏覽器 context**（各自獨立的儲存與廣播），模擬真的不同手機。用 DevTools 驗證的話，開兩個 profile（或一般視窗＋無痕）即可。預期結果：
+
+```js
+// 手機 A：主持人發牌後
+__KL.state.dealStamp        // 1797092949932002
+__KL.state.seatAssignments.PLAYER_03   // 'ROLE_MILITIA'
+
+// 手機 B：不按任何東西，3 秒後
+__KL.state.dealStamp        // 必須相同
+__KL.state.seatAssignments.PLAYER_03   // 必須相同
+```
 
 ### 2.3 七個實體站點（要印出來貼在場地上）
 
@@ -255,8 +275,9 @@ node tools/check-imports.mjs       # import / export 對不對得上
    → 對派對遊戲而言可接受（防君子不防小人）；若要辦正式比賽，需改成後端驗證。
 
 2. **使用公開 MQTT 測試代理，沒有隱私保證**
-   `wss://broker.emqx.io:8084/mqtt` 免費、免註冊，但任何知道主題規則的人都能訂閱同一房間。主題含 `kunlun-maze/v1` 前綴，對派對用途可接受；正式比賽請自架 broker（改 `src/sync.js` 的 `BROKERS` 常數即可）。
+   主代理 `wss://broker.hivemq.com:8884/mqtt`（備援 `wss://broker.emqx.io:8084/mqtt`）都免費、免註冊，但任何知道主題規則的人都能訂閱同一房間。主題含 `kunlun-maze/v1` 前綴，對派對用途可接受；正式比賽請自架 broker（改 `src/sync.js` 的 `DEFAULT_BROKERS` 常數即可）。
    **房間局號是唯一的隔離手段**：兩場同時開又都用預設 `KL2026`，會互相看到對方的牌。
+   **換代理前務必確認它支援 retained 訊息**（見 §2.5）：EMQX 不支援，換成它會讓後進場的手機永遠拿不到牌。
 
 3. **相機需要 HTTPS**（見 §3）。GitHub Pages 自帶 HTTPS，已滿足。
 
