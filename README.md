@@ -349,17 +349,27 @@ GitHub Pages 會自動重新部署（見 §9）。
 - 改完程式沒看到效果 → 瀏覽器快取了 ES module，硬重新整理（Ctrl+Shift+R）。
 - 手機打不開鏡頭 → 幾乎都是 HTTP 而非 HTTPS（§3）。
 - 兩個分頁不同步 → 看右上角徽章。顯示「📡 本機多視窗同步」代表 MQTT 沒連上，不是牌有問題。
+- **「我用兩個分頁測同步都正常」不代表雲端正常。** 同一台電腦的分頁有 `BroadcastChannel` 會互相補狀態，壞掉的 MQTT 路徑會被完全遮住。要驗雲端請用隔離 context（§2.5）。
 - 全場職業不一致 → 檢查 `__KL.diagnostics().dealStamp`。戳記不同代表有人在不同的房間／收到不同份牌。
+- **後進場的人拿不到牌** → 先看 `__KL.diagnostics().broker` 是不是 `emqx`。EMQX 不投遞 retained，V1.1.1 已把 HiveMQ 排第一並補握手，但若有人把順序改回去就會復發（§2.5）。
 - 「怎麼有上一場的玩家名字」→ 代理殘留資料，已被 6 小時期限擋掉；若仍出現，代表那筆資料的 `updatedAt` 是新的（有人在跑舊版頁面）。
 - QR 掃不到 → 先跑 `verify_qr.py`；若通過就是列印尺寸／對比度問題，不是編碼問題。
+- 版本徽章和 CHANGELOG 對不上 → 跑 `python tools/check_version.py`，它會直接告訴你哪一處沒改。
 
 ### 交接檢查清單（換人做之前確認）
 
 - [ ] `python tools/check_all.py` 印出 `ALL CHECKS PASSED`
 - [ ] `node tools/check-imports.mjs` 沒有 `MISSING EXPORT`
-- [ ] 開三個分頁：兩個不同房間局號，確認牌不會互相污染
-- [ ] 分頁 A 發牌 → 分頁 B/C 的 `dealStamp` 與皇帝座位一致
-- [ ] 分頁 A 重新發牌 → 已報到的分頁 C 玩家職業跟著換
+- [ ] **用隔離的瀏覽器 context 測同步，不要用同一台電腦的分頁**（理由見 §2.5：
+      分頁間有 `BroadcastChannel` 會補狀態，會讓壞掉的雲端路徑看起來正常）。
+      開法：一般視窗＋無痕視窗，或兩個不同的瀏覽器 profile。
+- [ ] context A 發牌 → context B **不按任何東西**，`__KL.state.dealStamp`
+      與皇帝座位都和 A 相同
+- [ ] context B 報到 → context A 的狀態列顯示「已報到：1 / 40 人」，
+      `__KL.diagnostics().remotePlayers` 含該背號
+- [ ] context A 重新發牌 → B 的職業跟著換（戳記更新）
+- [ ] **發牌後才開的新 context C** 也能立刻拿到同一份牌（這是 V1.1.1 修的那條路）
+- [ ] 兩個不同房間局號同時開，確認牌不會互相污染
 - [ ] 實機（手機 + HTTPS）掃一次 `PLAYER_01` QR 能報到
 - [ ] 列印視圖的 QR 用手機原生相機掃得動
 
