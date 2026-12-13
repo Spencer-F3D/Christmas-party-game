@@ -17,6 +17,7 @@ import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './
 import { ROLES, SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
          MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { APP_VERSION, APP_VERSION_NAME, APP_VERSION_DATE } from './version.js';
+import { ADMIN_PASSWORD, CHEAT_SCAN_PASSWORD } from './secrets.js';
 
 // 應用入口：初始化 + 全域單一事件委派。
 
@@ -119,7 +120,7 @@ document.addEventListener('click', (e) => {
       handleScannedCode(target.dataset.code, target.dataset.scanMode || 'game');
     } else if (action === 'unlock-cheat-scan') {
       const pwd = (document.getElementById('cheatScanPwdInput')?.value || '').trim();
-      if (pwd === 'cheatscan') {
+      if (pwd === CHEAT_SCAN_PASSWORD) {
         appState.cheatScanUnlocked = true;
         openScannerModal(target.dataset.scanMode || 'game');
         showToast('⚡ 快捷掃碼已解鎖');
@@ -315,7 +316,7 @@ document.addEventListener('click', (e) => {
       openAdminAuthModal();
     } else if (action === 'verify-admin-pwd') {
       const pwd = (document.getElementById('adminPwdInput')?.value || '').trim();
-      if (pwd === 'isvbadmin') {
+      if (pwd === ADMIN_PASSWORD) {
         appState.isAdmin = true;
         openAdminConsoleModal('roles');
         showToast('⚙️ 已進入主持人管理員總控台');

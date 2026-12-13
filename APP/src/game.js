@@ -1,4 +1,5 @@
 import { appState } from './state.js';
+import { ALTAR_MANTRA } from './secrets.js';
 import {
   ROLES, MILITIA_TALENTS, FOUR_SYMBOL_PUZZLES, SHOP_CATALOG,
   BEAST_TIERS, BEAST_ORDER, MIN_PLAYERS, MAX_PLAYERS
@@ -1377,7 +1378,7 @@ export function verifyAltarMantra() {
   }
 
   const code = (document.getElementById('altarMantraInput')?.value || '').trim();
-  if (code === '168415') {
+  if (code === ALTAR_MANTRA) {
     pushLog('🎉 6 位五行真言應驗！八門長生陣徹底瓦解，忠良陣營獲得最終勝利！');
     openModal('🏆 長生陣破・天地清明！', `
       <p style="font-size:0.95rem; color:var(--gold-light); font-weight:700;">
