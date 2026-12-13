@@ -36,10 +36,12 @@ export const appState = {
   // 權威牌抵達後清空，正式轉入 checkinPlayer。
   waitingSeat: null,
   lastHandledAdminCmd: null,
+  lastHandledRemoteEventTs: 0,
   player: null,
   // 最近一次掃到的玩家背號／場地代碼：技能面板與陷阱入口都靠它預填目標。
   scannedTargetNum: null,
   scannedSiteCode: null,
+  pendingSiteEnter: null,
   lastExploreTime: 0,
   lastBeastTime: 0,
   puzzlesSolved: { 1: false, 2: false, 3: false, 4: false },

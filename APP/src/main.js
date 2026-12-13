@@ -8,13 +8,15 @@ import { checkinPlayer, populateSeatDropdown, pushLog, renderGameView,
          onDragonMaskEquipped, applyDamage } from './game.js';
 import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
          schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner,
-         getSyncDiagnostics } from './sync.js';
+         getSyncDiagnostics, applyRemoteSeatPatch } from './sync.js';
 import { startCameraScanner, toggleCameraTorch,
          openScannerModal, handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
          launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage } from './admin.js';
 import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
-import { ROLES, SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
+// H1 修復附帶清理：use-skill-on-target 改走 executeRoleSkill 後，ROLES 在
+// main.js 已無使用處，從 import 移除（check-imports.mjs 的殘骸提示）。
+import { SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
          MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { APP_VERSION, APP_VERSION_NAME, APP_VERSION_DATE } from './version.js';
 import { ADMIN_PASSWORD, CHEAT_SCAN_PASSWORD } from './secrets.js';
@@ -40,10 +42,14 @@ function initApp() {
 
   // 現場除錯用：F12 可查目前連線與發牌狀態，不必翻找 console。
   // 只暴露唯讀診斷與幾個安全的操作，不暴露可以亂改牌的入口。
+  // L9：移除 deal。原先 window.__KL.deal 直接指向 dealRolesAuthoritative，
+  // 任何人打開 F12 輸入一行就能以主持人身分重發權威牌（蓋掉全場身分、
+  // 換職業、清技能冷卻），等於繞過總控台密碼。發牌的正規入口只剩
+  // 總控台按鈕（有密碼保護）；唯讀的 state / diagnostics / version 保留，
+  // 現場除錯不受影響。
   window.__KL = {
     state: appState,
     diagnostics: getSyncDiagnostics,
-    deal: dealRolesAuthoritative,
     version: APP_VERSION
   };
 }
@@ -190,7 +196,40 @@ document.addEventListener('click', (e) => {
       const idx = p.inventory.findIndex(i => i.id === itemId);
       if (idx === -1) return;
       const item = p.inventory[idx];
-      if (item.id === 'heal_pill') {
+      // M7 修復：五毒散（poison_vial）煉得出來卻用不了——use-item 分支鏈
+      // 只有 heal_pill／antidote／super_antidote 三種，poison_vial 掉進
+      // 「無分支」落到共用扣量段，扣了物品卻什麼效果都沒發生。
+      // 這裡補上專屬分支：對當前掃描目標施毒（debuffs 加 'poison'，
+      // 與清心解毒丸可解的 'poison' 同一結構）。注意先判斷目標存在與否，
+      // 不成立就提前 return，不消耗物品。
+      if (item.id === 'poison_vial') {
+        if (!appState.scannedTargetNum) {
+          showToast('☠️ 請先掃描要下毒的目標');
+          return;
+        }
+        // 防呆：不能對自己下毒（掃到自己背號）。
+        const mySeatNum = p.seatNum;
+        if (String(appState.scannedTargetNum).padStart(2, '0') === mySeatNum) {
+          showToast('🚫 不能對自己下毒');
+          return;
+        }
+        const targetSc = `PLAYER_${String(appState.scannedTargetNum).padStart(2, '0')}`;
+        const targetData = appState.remotePlayers[targetSc];
+        // 五毒散是劇毒藥粉，沒有人報到的背號下不了手（shard 不存在）。
+        if (!targetData) {
+          showToast('🌫️ 目標尚未報到，無法下毒');
+          return;
+        }
+        // 對目標 shard 下毒：沿用普通中毒（'poison'，可被清心解毒丸解）。
+        applyRemoteSeatPatch(targetSc, {
+          debuffs: Array.from(new Set([...(targetData.debuffs || []), 'poison'])),
+          remoteEventTs: Date.now(),
+          remoteEventMsg: '☠️ 你中毒了！'
+        });
+        pushLog(`☠️ 你對 #${appState.scannedTargetNum} 號玩家施用【五毒散】，對方已中毒！`);
+        showToast(`☠️ 已對 #${appState.scannedTargetNum} 號玩家下毒`);
+        // 下毒成功才消耗，繼續落到下方共用扣量段。
+      } else if (item.id === 'heal_pill') {
         p.hp = Math.min(p.maxHp, p.hp + 2);
         p.debuffs = p.debuffs.filter(d => d !== 'bleed');
         pushLog('服用【九轉回春丹】，體力 +2 且解除【裂傷】！');
@@ -274,40 +313,59 @@ document.addEventListener('click', (e) => {
       const code = target.dataset.site;
       const station = SITE_STATIONS.find(st => st.code === code);
       plantTrapAtSite(code, station ? station.name : code);
+    } else if (action === 'enter-site-direct') {
+      // H5 補丁（review-high #2）：千機魔匠選擇不埋設，直接走該站點原本的
+      // 入口函數（探索／行商／討伐／考題／破陣）。閉包由 scanner.js 掛在
+      // appState.pendingSiteEnter 上，這裡只負責取用與清理。
+      const enter = appState.pendingSiteEnter;
+      appState.pendingSiteEnter = null;
+      if (typeof enter === 'function') enter();
+      else closeModal();
     } else if (action === 'self-counter-damage') {
       applyDamage(1, '技能反噬');
       showToast('🩸 已結算 1 點反噬傷害');
     } else if (action === 'use-skill-on-target') {
       const targetCode = target.dataset.target;
       const targetNum = targetCode.split('_')[1];
-      const p = appState.player;
-      const myRole = ROLES[p.roleId];
-      const targetRole = ROLES[appState.seatAssignments[targetCode] || 'ROLE_MILITIA'];
-
-      if (myRole.id === 'ROLE_DIVINER') {
-        const isEvilVisible = targetRole.faction === 'evil' && targetRole.id !== 'ROLE_HIDDEN_WOLF' && targetRole.id !== 'ROLE_FANGSHI';
-        const resultText = isEvilVisible ? '⚠️ 煞氣纏身（邪教陣營）' : '✨ 氣息平和（忠良氣息）';
-        pushLog(`欽天監觀星 #${targetNum}：${resultText}`);
-        openModal('🔮 觀星卜算結果', `<p style="font-size:1rem; font-weight:700; color:var(--gold-light);">#${targetNum} 號玩家：${resultText}</p>`);
-      } else if (myRole.id === 'ROLE_NIGHTINGALE') {
-        const stealGold = 30;
-        p.gold += stealGold;
-        pushLog(`夜鶯對 #${targetNum} 施展妙手空空，竊得 ${stealGold} G！`);
-        renderGameView();
-        schedulePlayerStateSync();
-        openModal('🐦‍⬛ 妙手空空得手', `<p>你從 #${targetNum} 號玩家身上神不知鬼不覺竊得 <strong>${stealGold} G</strong>！</p>`);
-      } else {
-        pushLog(`你對 #${targetNum} 號玩家發動了【${myRole.skillName}】！`);
-        openModal(`⚡ 施展【${myRole.skillName}】`, `<p>已對 <strong>#${targetNum} 號玩家</strong> 施展職業專屬技能！</p>`);
-      }
+      // H1 修復：此分支過去只有平行舊邏輯——欽天監漏判龍影假面、夜鶯硬編碼偷
+      // 30G 不扣目標 gold（無中生有）且沒擋「掃自己刷錢」，其他職業更是只
+      // pushLog 不結算（無傷害／狀態／冷卻）。掃碼主路徑直接轉呼叫 game.js 的
+      // executeRoleSkill：它已統一處理冷卻、自我目標檢查、護體金鐘、忠魂護駕、
+      // 龍影假面 ×2 與遠端 shard 結算（appState.scannedTargetNum 已由掃碼流程
+      // 寫入，作為預設目標）。刪除平行舊邏輯，避免兩套判定打架。
+      executeRoleSkill(parseInt(targetNum, 10));
     } else if (action === 'gift-gold-target') {
       const p = appState.player;
-      const targetNum = target.dataset.target.split('_')[1];
+      const targetCode = target.dataset.target;
+      const targetNum = targetCode.split('_')[1];
+      // M6 修復（1/3）：掃到自己背號時擋下——不然等於把錢從左口袋掏到右口袋
+      // 還扣 20G 手續費（自己 gold -20、自己 shard 又 +20，最後兩邊同步打架）。
+      if (targetNum === p.seatNum) {
+        showToast('🚫 不能贈與銀兩給自己');
+        return;
+      }
+      // M6 修復（2/3）：銀兩不足 20G 要擋。原程式碼只扣不檢查，
+      // 會讓玩家 gold 變負數。
       if (p.gold < 20) {
         openModal('💰 銀兩不足', '<p>隨身銀兩不足 20 G！</p>');
         return;
       }
+      // M6 修復（3/3）：原程式碼只扣自己 20G、從不給對方——那 20G 就憑空
+      // 消失了。現在扣完自己後，同步把 20G 加到對方 shard 並發布 retained，
+      // 對方手機收到 PLAYER_UPDATE 後血條／銀兩才會真的動。
+      // remoteEventTs/Msg 讓對方裝置的 handleRemotePlayerUpdate 播一則通知，
+      // 玩家當場知道錢是誰給的。
+      const targetData = appState.remotePlayers[targetCode];
+      if (!targetData) {
+        openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到或已不在線，無法贈與銀兩。</p>`);
+        return;
+      }
       p.gold -= 20;
+      applyRemoteSeatPatch(targetCode, {
+        gold: (targetData.gold || 0) + 20,
+        remoteEventTs: Date.now(),
+        remoteEventMsg: `💰 #${p.seatNum} 號玩家贈與你 20 G 銀兩！`
+      });
       pushLog(`你贈與 #${targetNum} 號玩家 20 G 銀兩。`);
       renderGameView();
       schedulePlayerStateSync();

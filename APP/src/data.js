@@ -132,7 +132,8 @@ export const SITE_STATIONS = [
 ];
 
 // 討伐異獸：愈高階賞銀愈多，但需求戰力（攻＋防）也愈高。
-// 戰力不足硬打會反被咬傷，這是「血月」期間的主要風險來源。
+// 戰力不足硬打會反被咬傷；血月決戰期間異獸受月華催動而狂暴，
+// 反擊傷害額外 +2（見 game.js huntBeast）——這是「血月」期間的主要風險來源。
 export const BEAST_TIERS = {
   low: {
     key: 'low', name: '低階・青銅機關傀', icon: '🗿', recPower: 3,

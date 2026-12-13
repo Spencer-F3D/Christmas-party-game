@@ -138,7 +138,13 @@ export async function initSyncEngine() {
 
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   heartbeatInterval = setInterval(() => {
-    if (appState.player && appState.activeView === 'gameView') {
+    // M11 修復：心跳原本只在 gameView 發——玩家停在候陣營地（waitingView）
+    // 或暫時切到大廳時，遠端座位表的 lastSeen 停在舊值，90 秒後會被
+    // M9 的衝突檢查誤判成離線殘影，被第二台手機搶走背號也無人擋。
+    // 放寬為「有正式身分或還在候陣就發」，不再限定畫面：
+    // schedulePlayerStateSync 開頭已自帶分流（無 player 且有 waitingSeat →
+    // 發候陣輕量檔；無 player 且無 waitingSeat → return），兩種狀態都安全。
+    if (appState.player || appState.waitingSeat) {
       schedulePlayerStateSync(true);
     }
   }, 20000);
@@ -395,6 +401,23 @@ function handleIncoming(topic, msg) {
   }
 
   if (topicMatches(t.room, topic)) {
+    // M5：stale 房間文件（上一場派對留下的 retained）抵達時，不可以把探測
+    // settle 掉。之前這裡無條件「文件抵達＝探測完成」，接著 applyRoomDocData
+    // 判 stale 把 roomExistsRemote 打回 false——探測卻已經結束，形成一個
+    // 「房間文件其實存在、探測結論卻是不存在」的 3.2 秒窗口；
+    // isDealAuthoritative() 在這個窗口內會誤判成離線單機局而放行種子牌，
+    // 玩家繞過候陣營地直接領到本機牌（V1.3.5 競態的殘餘入口）。
+    // 修法（方案 b）：stale 文件照樣交給 applyRoomDocData（它會更新橫幅並
+    // 把 roomExistsRemote 打回 false），但「不」標記 roomExistsRemote、
+    // 「不」settle 探測——讓 ensureRoomDocPublished 的既有窗口流程收尾：
+    // 2 秒後發 SNAPSHOT_REQUEST，再 1.2 秒後仍無有效文件時由本機
+    // pushRoomStateToSync() 覆蓋 stale retained（該路徑在本機無戳記時
+    // assignments: undefined，不會把種子牌污染成權威牌），最後才 settle。
+    const isStaleRoomDoc = msg.updatedAt && Date.now() - msg.updatedAt > STALE_ROOM_MS;
+    if (isStaleRoomDoc) {
+      applyRoomDocData(msg);
+      return;
+    }
     appState.roomExistsRemote = true;
     appState.roomProbePending = false; // 房間文件抵達 = 探測完成
     applyRoomDocData(msg);
@@ -451,6 +474,21 @@ export function applyRoomDocData(data) {
   // 因此超過保存期限的房間文件一律視為過期：忽略內容，並由本機覆蓋掉。
   if (data.updatedAt && Date.now() - data.updatedAt > STALE_ROOM_MS) {
     appState.roomExistsRemote = false;
+    // M5：stale 文件代表這個房間主題上躺著上一場的 retained 殘留。
+    // 除了打回「房間不存在」，還要把探測重新掛起：結論現在是「無效」，
+    // 需要等 ensureRoomDocPublished 的窗口流程重跑、由本機發布一份
+    // 新鮮房間文件覆蓋 stale retained 之後才算數。缺這行時，handleIncoming
+    // 已 settle 的探測＋false 的 roomExistsRemote 會在 3.2 秒內讓
+    // isDealAuthoritative() 誤判離線局而放行種子牌。
+    // （handleIncoming 針對 MQTT 路徑已改為「stale 不 settle」，這裡是
+    //  BroadcastChannel 路徑與其他入口共用的保險。）
+    appState.roomProbePending = true;
+    // review-mid #3：stale 文件可能「晚到」——探測窗口（2s+1.2s）已經跑完
+    // 才姍姍來遲。這時光掛起 pending 沒有任何流程會再跑 ensureRoomDocPublished，
+    // pending 就永久掛著 → isDealAuthoritative() 對 mqtt 永遠 false →
+    // 玩家卡在候陣營地直到重連。補上：掛起的同時重啟探測收尾流程，
+    // 讓本機發布新鮮房間文件覆蓋 stale retained 並 settle。
+    ensureRoomDocPublished();
     updateRoomStatusBanner();
     return;
   }
@@ -488,15 +526,27 @@ export function applyRoomDocData(data) {
     }
   }
   // 場地共享狀態：護衛連結、陷阱、討伐紀錄。
-  // 只收「比本機既有紀錄更新」的版本，避免兩個分頁互相來回覆蓋。
+  // M4：metaSeq 是「整體新舊」的粗略序號，但各裝置讀寫都是獨立 +1，
+  // 兩台裝置 metaSeq 相等時整包覆蓋會把對方剛寫的 key 靜默沖掉。
+  // 改為 per-key 合併，鍵的歸屬本來就是清楚的：
+  //   - guardLinks：以「被保護者 seatCode」為 key，連結由護衛本人建立／解除；
+  //   - siteTraps：以 siteCode 為 key，陷阱由埋設者本人建立、觸發者解除；
+  //   兩者每個 key 實際上只有一個玩家寫，合併策略＝「兩側聯集，同 key
+  //   比內部時間戳（或 expiresAt）取較新」，不會有任何一側被整包蓋掉。
+  //   - beastHuntLog：全場共寫的陣列，合併＝按時間戳去重排序後取最新 30 筆。
+  // metaSeq 保留原語義（單調遞增，作為整體新舊的粗判），不再當成覆蓋許可。
   if (data.roomMeta && typeof data.roomMeta === 'object') {
     if ((data.roomMeta.metaSeq || 0) >= (appState.roomMeta.metaSeq || 0)) {
-      appState.roomMeta = {
-        guardLinks: data.roomMeta.guardLinks || {},
-        siteTraps: data.roomMeta.siteTraps || {},
-        beastHuntLog: data.roomMeta.beastHuntLog || [],
-        metaSeq: data.roomMeta.metaSeq || 0
-      };
+      const merged = mergeRoomMetaPerKey(appState.roomMeta, data.roomMeta);
+      appState.roomMeta = merged;
+    }
+  }
+  // L8：破陣進度還原到 appState。放在 metaSeq 門檻「之外」是刻意的：
+  // puzzlesSolved 是「只能從 false 變 true」的單向旗標，OR 合併冪等且無回退風險，
+  // 就算本機 metaSeq 較高（離線期間本地推過 roomMeta）也不該錯過遠端的破陣紀錄。
+  if (data.roomMeta && data.roomMeta.puzzlesSolved && typeof data.roomMeta.puzzlesSolved === 'object') {
+    for (const k of [1, 2, 3, 4]) {
+      appState.puzzlesSolved[k] = Boolean(appState.puzzlesSolved[k]) || Boolean(data.roomMeta.puzzlesSolved[k]);
     }
   }
 
@@ -508,13 +558,74 @@ export function applyRoomDocData(data) {
   refreshAdminMonitorIfOpen();
 }
 
-/** 房間共享狀態的純量快照（附遞增序號，供接收端判斷新舊）。 */
+/**
+ * M4：roomMeta 的 per-key 合併。
+ *
+ * guardLinks / siteTraps 是以 seatCode / siteCode 為 key 的物件，
+ * 每個 key 只由「建立它的那個玩家」寫（護衛建立連結、魔匠埋陷阱）；
+ * 其他玩家只會「刪除」該 key（觸發陷阱／解除連結）。合併規則：
+ *   - 遠端嚴格較新（metaSeq 更大）：以遠端為基準聯集本地——遠端快照裡
+ *     「沒有」的 key 視為已被遠端刪除，跟著消失（否則觸發過的陷阱會在
+ *     其他裝置上復活、重複扣血）；遠端帶來的新 key 照收。
+ *   - metaSeq 相等（各裝置獨立 +1 的必然碰撞）：兩側聯集、互不覆蓋，
+ *     同 key 衝突時比內部時間戳（expiresAt / plantedAt）取較晚者；
+ *     都缺時間戳時本地優先——本地剛寫入的那筆是使用者剛做的動作。
+ *   - beastHuntLog：全場共寫陣列，合併＝按 seat+tier+at 指紋去重，
+ *     依時間戳新→舊排序後取最新 30 筆。
+ * metaSeq 保留原語義（單調遞增，作為整體新舊的粗判），不再當成覆蓋許可。
+ */
+function mergeRoomMetaPerKey(local, remote) {
+  const remoteNewer = (remote.metaSeq || 0) > (local.metaSeq || 0);
+  const mergeMap = (l = {}, r = {}) => {
+    // 遠端嚴格較新時：遠端沒有的 key＝已被遠端刪除，不從本地復活。
+    const out = remoteNewer ? { ...r } : { ...r, ...l };
+    for (const key of Object.keys(r)) {
+      if (!(key in l)) continue; // 只在本地有、遠端也有時才需要裁決
+      const lv = l[key], rv = r[key];
+      if (!lv || !rv) { out[key] = lv || rv; continue; }
+      const lt = Math.max(lv.expiresAt || 0, lv.plantedAt || 0);
+      const rt = Math.max(rv.expiresAt || 0, rv.plantedAt || 0);
+      out[key] = rt > lt ? rv : lv;
+    }
+    return out;
+  };
+  // beastHuntLog：兩側都是「最新在前」的陣列。合併＝聯集去重（以
+  // seat+tier+at 為同一筆的指紋）→ 按時間戳新→舊排序 → 截 30 筆。
+  const dedupeLog = (a = [], b = []) => {
+    const seen = new Set();
+    const merged = [];
+    for (const e of [...a, ...b]) {
+      if (!e) continue;
+      const fp = `${e.seat}|${e.tier}|${e.at}`;
+      if (seen.has(fp)) continue;
+      seen.add(fp);
+      merged.push(e);
+    }
+    merged.sort((x, y) => (y.at || 0) - (x.at || 0));
+    return merged.slice(0, 30);
+  };
+  return {
+    guardLinks: mergeMap(local.guardLinks, remote.guardLinks),
+    siteTraps: mergeMap(local.siteTraps, remote.siteTraps),
+    beastHuntLog: dedupeLog(local.beastHuntLog, remote.beastHuntLog),
+    metaSeq: Math.max(local.metaSeq || 0, remote.metaSeq || 0)
+  };
+}
+
+/**
+ * 房間共享狀態的純量快照（附遞增序號，供接收端判斷新舊）。
+ * L8：把四象殘碑的破陣進度（puzzlesSolved）一併帶上線——
+ * 這是「這個房間」的全場共識（任一玩家破碑全場都算數），
+ * 原本只存在記憶體，頁面重整就歸零，玩家得重掃殘碑重答題；
+ * 掛上 roomMeta 後隨 retained 房間文件走，重整可還原。
+ */
 function sanitizeRoomMeta() {
   appState.roomMeta.metaSeq = (appState.roomMeta.metaSeq || 0) + 1;
   return {
     guardLinks: appState.roomMeta.guardLinks || {},
     siteTraps: appState.roomMeta.siteTraps || {},
     beastHuntLog: (appState.roomMeta.beastHuntLog || []).slice(0, 30),
+    puzzlesSolved: appState.puzzlesSolved || { 1: false, 2: false, 3: false, 4: false },
     metaSeq: appState.roomMeta.metaSeq
   };
 }
@@ -571,12 +682,54 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
   }
   // 別人對我施展技能時，會在 shard 上留下 remoteEventMsg。
   // 這裡只認「沒處理過的」時間戳，避免每次收到 retained 都重播一次彈窗。
+  //
+  // 【回滾 race 修復（review #1）】過去這裡只顯示訊息、不採納數值——守方裝置
+  // 本地的 hp/gold/inventory/debuffs 不變，≤20 秒後自己的心跳（schedulePlayerStateSync）
+  // 會用本地舊值「全量覆蓋」shard，把攻方剛寫入的遠端傷害／下毒／偷金／偷物
+  // 全部回滾（偷物甚至等於物品複製）。因此收到帶新 remoteEventTs 的 shard 時，
+  // 必須把數值一併採納進本地 player，再交給下一次心跳重新發布。
+  // 安全性：自己裝置的心跳 payload 不帶 remoteEventTs，不會誤觸發採納；
+  // 同一個時間戳只採納一次（retained 重連重播也不會重複套用）。
   if (appState.player && seatCode === appState.player.seatCode
-      && remoteData.remoteEventMsg && remoteData.remoteEventTs
+      && remoteData.remoteEventTs
       && remoteData.remoteEventTs !== appState.lastHandledRemoteEventTs) {
     appState.lastHandledRemoteEventTs = remoteData.remoteEventTs;
-    pushLog(remoteData.remoteEventMsg);
-    showToast(remoteData.remoteEventMsg);
+    const p = appState.player;
+    let adopted = false;
+    if (typeof remoteData.hp === 'number' && remoteData.hp !== p.hp) {
+      p.hp = Math.max(0, Math.min(p.maxHp || 6, remoteData.hp));
+      adopted = true;
+    }
+    if (typeof remoteData.gold === 'number' && remoteData.gold !== p.gold) {
+      p.gold = remoteData.gold;
+      adopted = true;
+    }
+    if (Array.isArray(remoteData.debuffs)
+        && JSON.stringify(remoteData.debuffs) !== JSON.stringify(p.debuffs || [])) {
+      p.debuffs = remoteData.debuffs.slice();
+      adopted = true;
+    }
+    // 行囊以 shard 為準（夜鶯偷走物品後，shard 是唯一已被扣減的事實）。
+    if (Array.isArray(remoteData.inventory)
+        && JSON.stringify(remoteData.inventory) !== JSON.stringify(p.inventory || [])) {
+      p.inventory = remoteData.inventory.map(it => ({ ...it }));
+      adopted = true;
+    }
+    // 護體金鐘被消耗／續期時同步（damageRemoteSeat 會在擋下攻擊後清零）。
+    if (remoteData.imperialShieldUntil !== undefined
+        && remoteData.imperialShieldUntil !== p.imperialShieldUntil) {
+      p.imperialShieldUntil = remoteData.imperialShieldUntil;
+      adopted = true;
+    }
+    if (remoteData.remoteEventMsg) {
+      pushLog(remoteData.remoteEventMsg);
+      showToast(remoteData.remoteEventMsg);
+    }
+    if (adopted) {
+      // 立刻把採納後的本地值重新發布，壓掉 shard 上殘留的舊數值窗口。
+      renderGameView();
+      schedulePlayerStateSync(true);
+    }
   }
 
   updateRoomStatusBanner();
@@ -625,7 +778,19 @@ export async function pushRoomStateToSync() {
  */
 export async function publishAuthoritativeDeal(assignments, totalPlayers) {
   roomPublishSeq++;
-  const stamp = Date.now() * 1000 + (roomPublishSeq % 1000);
+  // L2: 戳記 = 毫秒時間 × 1000 + 序號。同一毫秒連按兩次靠序號遞增，
+  // 但時鐘回撥（NTP 校時、裝置睡眠喚醒）仍可能算出 ≤ bestDealStamp 的值；
+  // 全場只接受更大的戳記，撞值或回撥會讓這次發牌被所有裝置忽略。
+  // 所以這裡遞增重算直到嚴格大於上一份戳記（最多兜底 1000 次，實務上第一次就會跳出）。
+  let stamp = Date.now() * 1000 + (roomPublishSeq % 1000);
+  let bump = 0;
+  while (stamp <= bestDealStamp && bump < 1000) {
+    bump++;
+    stamp = Date.now() * 1000 + ((roomPublishSeq + bump) % 1000);
+  }
+  // 兜底閉環：時鐘大幅回撥（>1 秒）時 1000 次 bump 仍追不回，接收端只要求
+  // 嚴格遞增——直接 +1 保證這次發牌永遠有效，bestDealStamp 永不倒退。
+  if (stamp <= bestDealStamp) stamp = bestDealStamp + 1;
   bestDealStamp = stamp;
   appState.dealStamp = stamp;
 
@@ -756,8 +921,20 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
     }
     if (localChannel) localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
     if (client) {
-      // MQTT 沒有「刪除 retained」的語意可以跨裝置保證清除（空訊息即是清除），
-      // 因此送一則空內容的 retained 訊息把該背號抹掉，再送 RESET 指令。
+      // MQTT 沒有「刪除 retained」的語意可以跨裝置保證清除（空訊息即是清除）。
+      // H3 修復：過去只發空 retained 訊息，玩家裝置 JSON.parse('') 會拋例外被
+      // 吞掉，等於收不到 RESET 指令、人永遠不會被彈回大廳（自動復原失效）。
+      // 正確時序：先發帶 adminCommandId + adminCommandType:'RESET' 的正式訊息
+      // （retain:true），讓 handleRemotePlayerUpdate 接手把該玩家彈回大廳；
+      // 之後再發空訊息清掉 retained shard，讓其他裝置的座位表不再出現該背號。
+      // 順序不能顛倒——空訊息若先發會覆蓋指令訊息，玩家又收不到。
+      const patch = {
+        ...existing,
+        adminCommandId: cmdId,
+        adminCommandType: 'RESET',
+        lastSeen: Date.now()
+      };
+      client.publish(t.playerPrefix + seatCode, JSON.stringify(patch), { retain: true });
       client.publish(t.playerPrefix + seatCode, '', { retain: true });
     }
     updateRoomStatusBanner();
@@ -777,6 +954,12 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
     adminCommandType: cmdType,
     lastSeen: Date.now()
   };
+  // 複審補修 #1：admin patch 若殘留守方尚未處理的舊 remoteEventTs（攻擊事件剛
+  // 落地、守方還沒收到時主持人補血），守方的 adminCommand 分支會先補血、接著
+  // 採納 block 又用 shard 舊 hp/debuffs 把剛補的血／剛解的毒蓋回去（toast 說補了
+  // 實際沒補）。展開後清掉殘留時間戳與訊息，讓 admin 動作走自己的分支、不觸發採納。
+  delete patch.remoteEventTs;
+  patch.remoteEventMsg = '';
   appState.remotePlayers[seatCode] = patch;
 
   if (appState.player && appState.player.seatCode === seatCode) {
@@ -804,7 +987,16 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
  */
 export function applyRemoteSeatPatch(seatCode, patch = {}) {
   if (!seatCode) return null;
-  const prev = appState.remotePlayers[seatCode] || {};
+  const prev = appState.remotePlayers[seatCode];
+  // M2：對「從未報到」的背號拒絕寫入，避免製造永久殘影玩家。
+  // 之前 prev 為空時用 {} 繼續，會憑空生出一個只有 patch 欄位的 shard 並以
+  // retained 發布——該背號根本沒人報到，卻永遠出現在座位表上（殘影），
+  // 而且這個殘影沒有 lastSeen，連 STALE_ROOM_MS 的過期過濾都攔不住它。
+  // 保守處理：一律拒絕（不信任 patch 自帶 name 的自稱），要出現新玩家
+  // 只能走報到路徑（schedulePlayerStateSync 由本人發布自己的 shard）。
+  // M1 修復後，傷害／patch 路徑在進入這裡前就已擋掉未報到目標，
+  // 此檢查是第二道保險，防其他呼叫端（如太醫治療、皇帝徵召）誤打空 seat。
+  if (!prev) return null;
   const next = { ...prev, ...patch };
   appState.remotePlayers[seatCode] = next;
 
@@ -821,10 +1013,67 @@ export function applyRemoteSeatPatch(seatCode, patch = {}) {
   return next;
 }
 
-/** 對其他背號結算傷害。防禦值不在 shard 上，因此只認龍影假面的 ×2。 */
+/**
+ * 對其他背號結算傷害。防禦值不在 shard 上，因此只認龍影假面的 ×2。
+ *
+ * M3：遠端技能傷害過去完全繞過守方三層防護（本地版 applyDamage 的鏡像路徑）。
+ * 這裡補上前兩層，保持與本地版判定一致：
+ *   (a) 皇帝護體金鐘——完全免疫，並回 remoteEventMsg 告知守方；
+ *   (b) 忠魂護駕——roomMeta.guardLinks 有指向此 seat 的有效連結時，
+ *       傷害轉嫁給護衛（用 applyRemoteSeatPatch 扣護衛血量）。
+ * 注意：本地版 applyDamage（game.js）由另一 agent 修改中，此處只動 sync.js
+ * 側，邏輯對齊其「金鐘 → 護駕 → 一般結算」的三層順序。
+ */
 export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷害') {
   const prev = appState.remotePlayers[seatCode];
   if (!prev) return null;
+
+  // (a) 皇帝護體金鐘：免疫此次攻擊。金鐘是「免疫下一次攻擊」，所以發動後
+  //     在守方自己的 shard 上清掉 imperialShieldUntil（守方裝置收到 retained
+  //     後會以本 shard 為準覆蓋，見 handleRemotePlayerUpdate／排程心跳）。
+  //     低優先對齊（review-mid #6）：本地版另要求 roleId === 'ROLE_EMPEROR'，
+  //     這裡補上同款判定，避免殘留舊值時非皇帝被誤免疫。
+  if (prev.imperialShieldUntil && Date.now() < prev.imperialShieldUntil
+      && prev.roleId === 'ROLE_EMPEROR') {
+    return applyRemoteSeatPatch(seatCode, {
+      imperialShieldUntil: 0,
+      remoteEventTs: Date.now(),
+      remoteEventMsg: `🛡️ 護體金鐘擋下了來自【${sourceLabel}】的攻擊！`
+    });
+  }
+
+  // (b) 忠魂護駕：guardLinks 以被保護者的 seatCode 為 key，連結未過期且
+  //     護衛不是自己時，由護衛代扛（本地版同款判定）。
+  const link = appState.roomMeta?.guardLinks?.[seatCode];
+  if (link && link.expiresAt > Date.now() && link.guardSeat !== seatCode) {
+    const guard = appState.remotePlayers[link.guardSeat];
+    if (guard && (guard.hp || 0) > 1) {
+      // 龍影假面的 ×2 承受加倍跟著「實際挨打的人」走，與本地版一致。
+      const guardDmg = Math.max(1, Math.round(rawAmount * (guard.dragonMaskEquipped ? 2 : 1)));
+      applyRemoteSeatPatch(link.guardSeat, {
+        hp: Math.max(0, (guard.hp || 0) - guardDmg),
+        lastDamageAt: Date.now(),
+        remoteEventTs: Date.now(),
+        remoteEventMsg: `⚔️【忠魂護駕】觸發！你替 ${seatCode.replace('PLAYER_', '#')} 號擋下了【${sourceLabel}】傷害（-${guardDmg} ❤️）！`
+      });
+      // 連結是「擋下一次攻擊」的一次性判定，代扛後即解除並同步全場。
+      if (appState.roomMeta?.guardLinks) {
+        delete appState.roomMeta.guardLinks[seatCode];
+      }
+      pushRoomMetaToSync();
+      // 被保護者 shard 也留一筆事件訊息，讓他知道自己被打了但有人代扛。
+      return applyRemoteSeatPatch(seatCode, {
+        remoteEventTs: Date.now(),
+        remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，但【忠魂護駕】已由隊友代扛傷害！`
+      });
+    }
+    // 護衛已倒下或不在場：連結失效（與本地版一致），解除後走一般結算。
+    if (appState.roomMeta?.guardLinks) {
+      delete appState.roomMeta.guardLinks[seatCode];
+      pushRoomMetaToSync();
+    }
+  }
+
   const mult = prev.dragonMaskEquipped ? 2 : 1;
   const dmg = Math.max(1, Math.round(rawAmount * mult));
   const nextHp = Math.max(0, (prev.hp || 0) - dmg);

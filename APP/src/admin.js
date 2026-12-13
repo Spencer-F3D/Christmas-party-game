@@ -162,8 +162,13 @@ export function openAdminConsoleModal(tabOverride = null) {
               <span style="font-size:0.72rem; color:var(--text-muted);">${statusDot}</span>
             </div>
             <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:10px; font-size:0.76rem;">
-              <span>❤️ 體力：<strong>${rp.hp}/${rp.maxHp}</strong></span>
-              <span>💰 銀兩：<strong>${rp.gold}G</strong></span>
+              <!-- L12：候陣（waiting）玩家的在場宣告只帶背號與名字，沒有 hp/maxHp，
+                   原寫法會渲染成「體力：undefined/undefined」。這裡依資料完整度分支：
+                   缺體力數值代表還在候陣營地等發牌，顯示「候陣中」而不是假數字。 -->
+              <span>${(typeof rp.hp === 'number' && typeof rp.maxHp === 'number')
+                ? `❤️ 體力：<strong>${rp.hp}/${rp.maxHp}</strong>`
+                : '⏳ 候陣中（等待主持人發牌）'}</span>
+              <span>💰 銀兩：<strong>${typeof rp.gold === 'number' ? rp.gold + 'G' : '—'}</strong></span>
               <span>⚔️ 裝備：<strong>${rp.equipCount || 0}件</strong></span>
               <span>${rp.disguiseMode ? '🙈 易容中' : '👁️ 已顯身'}</span>
             </div>
@@ -309,6 +314,15 @@ function describeSyncMode() {
 }
 
 export function launchSoloTestFromAdmin() {
+  // L1: 單人測試會把本機狀態整個覆寫成 PLAYER_01；若這個背號目前有真人手機在用，
+  // 會直接蓋掉對方的角色與同步狀態。啟動前先檢查 90 秒內有活動的真人，有就警告並拒絕；
+  // 無人或很久沒活動（殘影）才照舊放行。
+  const soloRemote = appState.remotePlayers['PLAYER_01'];
+  if (soloRemote && soloRemote.lastSeen && (Date.now() - soloRemote.lastSeen) < 90000) {
+    showToast(`⚠️ 背號 #01 目前有真人使用（${Math.round((Date.now() - soloRemote.lastSeen) / 1000)} 秒前活動）`);
+    return;
+  }
+
   const chosenRoleId = document.getElementById('soloTestRoleSelect')?.value || 'ROLE_HERBALIST';
   const role = ROLES[chosenRoleId] || ROLES.ROLE_HERBALIST;
 

@@ -160,6 +160,20 @@ export class MqttLite {
     // keepalive 的一半當心跳間隔，讓代理不會因閒置踢掉連線。
     this.pingTimer = setInterval(() => {
       if (!this.ws || this.ws.readyState !== 1) return;
+      // M10 修復：死連線偵測。lastRx 之前有記錄但無消費者——半開連線
+      // （手機切 Wi-Fi／訊號基地台切換後 TCP 對端靜默）會讓 ws.readyState
+      // 一直顯示 OPEN，但封包永遠送不到。這裡用「超過 2 個 keepalive
+      // 週期沒收到任何位元組」當死訊號：主動斷開觸發 onCloseCb，
+      // 讓 sync.js 既有重連邏輯接手。2 倍 keepalive 是安全界線——
+      // 心跳間隔只有 keepalive 的一半，正常連線不可能 2 倍週期全靜默。
+      if (this.lastRx > 0 && Date.now() - this.lastRx > this.keepalive * 2 * 1000) {
+        this.closedByUs = false; // 讓 onCloseCb 的 closedByUs 語意維持「非主動關閉」
+        this._stopPing();
+        try { this.ws.close(); } catch (_) {}
+        this.ws = null;
+        if (this.onCloseCb) this.onCloseCb({ closedByUs: false });
+        return;
+      }
       try { this.ws.send(new Uint8Array([PKT_PINGREQ, 0x00])); } catch (_) {}
     }, Math.max(5000, (this.keepalive * 1000) / 2));
   }

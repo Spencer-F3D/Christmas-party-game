@@ -37,6 +37,7 @@ export const HANDLED_ACTIONS = Object.freeze([
   'open-role-skill',
   'open-scanner',
   'plant-trap',
+  'enter-site-direct',
   'randomize-and-broadcast',
   'refresh-monitor',
   'render-player-qr-page',

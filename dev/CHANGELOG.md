@@ -2,6 +2,61 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.4.0] — 2026-12-14
+
+**同步歸正版。** 兩輪全面審查（高／中嚴重度 16 項）後的集中修復版。核心發現是一個
+**系統性同步競態**：跨裝置的遠端結算（傷害、偷金、偷物、下毒、贈銀、護駕代扛）寫進
+守方的 MQTT retained shard 後，守方裝置只顯示訊息、**不採納數值**——≤20 秒後守方
+自己的心跳用本地舊值全量覆蓋 shard，攻方剛結算的結果全部被回滾（夜鶯偷物甚至等於
+物品憑空複製）。
+
+### 修復
+
+- **回滾 race（架構級，`APP/src/sync.js` `handleRemotePlayerUpdate`）**：收到 own-seat
+  帶新 `remoteEventTs` 的 shard 時，現在會把 hp／gold／debuffs／inventory／
+  imperialShieldUntil 採納進 `appState.player`，立即 `renderGameView()` 並
+  `schedulePlayerStateSync(true)` 重發，壓掉 shard 上的舊值窗口。心跳 payload 不帶
+  `remoteEventTs`，不會自我誤採納；同一時間戳只採納一次（retained 重播安全）。
+- **掃碼技能主路徑漏結算（`APP/src/main.js`）**：`use-skill-on-target` 舊邏輯與技能
+  結算完全脫節（欽天監不查龍影假面、夜鶯無中生有刷 30G、其他職業只寫日誌不結算），
+  整段改為轉呼叫 `executeRoleSkill(parseInt(targetNum, 10))`，統一走冷卻／防窺／
+  遠端結算主鏈路。
+- **忠魂護駕跨裝置失效（`APP/src/game.js` `applyDamage` 護衛分支）**：本地護駕只寫
+  本地 `remotePlayers`，護衛裝置收不到——改用 `applyRemoteSeatPatch` 帶
+  `remoteEventTs/Msg` 發布，護衛會收到代扛通知並正確扣血。
+- **主持人 RESET 自動復活（`APP/src/sync.js` `sendAdminPlayerAction`）**：過去只發
+  空訊息清 retained shard，玩家裝置 `JSON.parse('')` 拋例外被吞，RESET 指令根本收
+  不到（人彈不回大廳）。改兩段式：先發帶 `adminCommandId` 的 RESET 指令訊息，再發
+  空訊息清座位表。
+- **夜鶯偷物是複製不是轉移（`APP/src/game.js` `executeNightingaleSteal`）**：偷到
+  物品後不扣目標——補上對目標 shard 的 inventory 扣減（qty-1，0 即移除）經
+  `applyRemoteSeatPatch` 發布。
+- **千機魔匠埋設入口（`APP/src/scanner.js`）**：全站沒有任何入口生成
+  `data-action="plant-trap"`，【天羅地網】根本埋不出去。掃站點時先 `await`
+  `triggerSiteTrapIfArmed`（踩中陷阱不再被站點彈窗覆蓋），未踩中且該站無陷阱時開
+  埋設確認彈窗；彈窗提供「不埋設，直接進入站點」（`enter-site-direct`，閉包經
+  `appState.pendingSiteEnter` 由 main.js 派發），魔匠仍可用探索／行商／破陣等站點
+  功能。`plantTrapAtSite` 寫入前補二次檢查（TOCTOU 防覆蓋）。
+- **皇帝詔令白耗（`APP/src/game.js` `executeEmperorDecree`）**：對未報到背號詔令
+  次數與冷卻已被扣、patch 回 null——補 M1 式目標存在檢查，放在扣次數之前。
+- **stale 房間文件晚到永久卡候陣（`APP/src/sync.js` `applyRoomDocData`）**：探測
+  窗口跑完後才到達的 stale 文件會把 `roomProbePending` 掛起卻無人收尾——stale
+  分支現在同時重跑 `ensureRoomDocPublished()` 重啟探測。
+- **易容模式洩漏技名（`APP/src/game.js` `executeRoleSkill` 前置彈窗）**：冷卻中／
+  無效目標／未報到的前置彈窗在易容模式下照寫【技名】——統一以 `sk()` 遮蔽包裝。
+- **候陣同背號衝突（`APP/src/game.js` `checkinPlayer` / `enterWaitingCamp`）**：
+  waiting 檔原本一律放行，兩台手機主持人未發牌前報同號會互蓋——補 waiting 檔
+  `lastSeen` 90 秒＋名字比對（同名視為本人重整頁面，放行）。
+- **金鐘判定對齊（`APP/src/sync.js` `damageRemoteSeat`）**：遠端版補
+  `roleId === 'ROLE_EMPEROR'` 檢查，與本地版一致，防殘留舊值誤免疫。
+
+### 驗證
+
+- `python dev/tools/check_all.py` 六關全綠（15 模組 parse、60 DOM id、版本三處
+  一致、55 action 對齊、13 QR 解碼）✓
+- `node dev/tools/check-imports.mjs` 無殘骸 import ✓
+- 兩輪獨立 subagent 審查（高／中嚴重度 16 項）＋最終修復複審 ✓
+
 ## [V1.3.5] — 2026-12-13
 
 **候陣無漏版。** V1.3.1 的「候陣營地」（主持人發牌前報到先進候陣、等權威牌）在真機上

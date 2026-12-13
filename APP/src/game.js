@@ -143,6 +143,12 @@ function syncPlayerRoleWithAssignment() {
   const role = ROLES[nextRoleId];
   if (!role) return;
 
+  // L13：記住舊職業名。斷線降級期間玩家手上可能拿著「離線種子牌」（或上一場
+  // 權威牌）的職業，重連後這裡會被主持人最新的權威牌整份覆蓋——體力、技能、
+  // 冷卽全部重置。這是合理降級，但不能默默發生：把「舊→新」明確告訴玩家，
+  // 否則他會覺得職業憑空被換掉（例如正準備放技能，技能按鈕卻變了）。
+  const oldRole = ROLES[p.roleId];
+
   p.roleId = role.id;
   let maxHp = role.maxHp;
   let talent = null;
@@ -165,7 +171,11 @@ function syncPlayerRoleWithAssignment() {
     });
   }
   pushLog(`🔄 主持人已重新發牌，你的身分更新為「${role.name}」。`);
-  showToast(`🎴 你的身分已更新：${role.icon} ${role.name}`);
+  // L13：toast 帶上「舊→新」，讓重連後的強制換身有預警、可追溯，
+  // 不再是玩家眼中「憑空換職業」的靜默行為。
+  showToast(oldRole
+    ? `🔄 已依主持人最新發牌更新你的身分：${oldRole.icon}${oldRole.name} → ${role.icon}${role.name}`
+    : `🎴 你的身分已更新：${role.icon} ${role.name}`);
   renderGameView();
   schedulePlayerStateSync(true);
 }
@@ -186,6 +196,17 @@ function enterWaitingCamp(seatCodeOverride) {
   // 會在權威牌抵達時對一個「沒有正式報到過」的殘影做職業替換。
   if (appState.player && appState.player.seatCode !== seatCode) {
     appState.player = null;
+  }
+  // M9 補強（review-mid #5）的候陣入口對稱檢查：兩台手機在主持人未發牌前
+  // 先後登記同一背號時，waiting 檔互不阻擋會導致權威牌到達後兩台互蓋。
+  // 與 checkinPlayer 同款判定：90 秒內活動過的 waiting 檔、且名字不同 → 擋。
+  const existingWaiting = appState.remotePlayers[seatCode];
+  if (existingWaiting && existingWaiting.waiting && !existingWaiting.roleId
+      && (existingWaiting.lastSeen || 0) > Date.now() - 90 * 1000
+      && existingWaiting.name && existingWaiting.name !== playerName) {
+    const secsAgo = Math.max(0, Math.round((Date.now() - (existingWaiting.lastSeen || 0)) / 1000));
+    showToast(`⚠️ 此背號已有人在候陣營地使用（${secsAgo} 秒前活動），請換背號或找主持人`);
+    return;
   }
   appState.waitingSeat = { seatCode, seatNum, name: playerName };
 
@@ -282,6 +303,42 @@ export function checkinPlayer(seatCodeOverride = null) {
   }
 
   const playerName = rawName || `崑崙行者#${seatNum}`;
+
+  // M9 修復：兩台手機同時操作同一背號沒有任何防護。MQTT shard 是
+  // retained 廣播，誰後寫誰覆蓋，兩台手機互相蓋對方的血量／行囊，
+  // 全場狀態錯亂且無從察覺。報到前先看遠端座位表上這個背號的近況：
+  //   · 完整玩家檔（有 roleId）且 90 秒內活動過 → 已有人在用，擋下。
+  //     90 秒是刻意放寬：比 20 秒心跳週期大好幾倍，短暫網路卡頓不會誤判，
+  //     真的離線 90 秒以上的殘影（關掉瀏覽器、斷網）才讓位。
+  //   · 候陣輕量檔（waiting:true，無 roleId）→ 放行：那是同一個人自己
+  //     剛從候陣營地轉正式報到（enterWaitingCamp 先發布 waiting 檔，
+  //     權威牌到達後 checkinPlayer 再被呼叫一次），不能把自己擋在門外。
+  //   · 檔案存在但 90 秒沒活動 → 視為離線殘影，放行並由本次報到覆蓋。
+  //   · 本機 player 已持有同一背號 → 自己重複報到，豁免（見下方條件）。
+  // clientId 每分頁唯一、無法比對「是不是自己」，所以只能靠檔案型態＋時效判斷。
+  const existingSeat = appState.remotePlayers[seatCode];
+  // 豁免：本機 appState.player 已持有同一背號 → 一定是自己重複報到
+  // （例如從遊戲畫面返回大廳再按一次報到），不是第二台手機的衝突。
+  if (existingSeat && existingSeat.roleId
+      && (existingSeat.lastSeen || 0) > Date.now() - 90 * 1000
+      && !(appState.player && appState.player.seatCode === seatCode)) {
+    const secsAgo = Math.max(0, Math.round((Date.now() - (existingSeat.lastSeen || 0)) / 1000));
+    showToast(`⚠️ 此背號已被其他人使用（${secsAgo} 秒前活動），請換背號或找主持人`);
+    return;
+  }
+  // M9 補強（review-mid #5）：候陣 waiting 檔原本一律放行，但兩台手機在
+  // 主持人未發牌前後報同一背號時，兩份 waiting 檔互不阻擋、權威牌到達後
+  // 兩台同背號互蓋。補上 waiting 檔衝突判定：90 秒內活動過、且「名字不同」
+  // → 是第二台手機，擋下。名字相同視為同一人重新報到（重整頁面），
+  // 仍然放行——無法用 clientId 比對是不是自己，只能靠名字。
+  if (existingSeat && !existingSeat.roleId && existingSeat.waiting
+      && (existingSeat.lastSeen || 0) > Date.now() - 90 * 1000
+      && existingSeat.name && existingSeat.name !== playerName) {
+    const secsAgo = Math.max(0, Math.round((Date.now() - (existingSeat.lastSeen || 0)) / 1000));
+    showToast(`⚠️ 此背號已有人在候陣營地使用（${secsAgo} 秒前活動），請換背號或找主持人`);
+    return;
+  }
+
   const roleId = appState.seatAssignments[seatCode] || 'ROLE_MILITIA';
   const role = ROLES[roleId];
 
@@ -367,7 +424,7 @@ export async function applyDamage(rawAmount, sourceLabel = '未知傷害') {
   const p = appState.player;
   if (!p) return 0;
 
-  // 1) 天子護體金鐘
+  // 1) 天子護體金鐘（review-mid #6 對齊：保留 roleId 檢查，遠端版已同步補上）
   if (p.roleId === 'ROLE_EMPEROR' && p.imperialShieldUntil && Date.now() < p.imperialShieldUntil) {
     p.imperialShieldUntil = 0;
     pushLog(`👑【天威震懾】護體金鐘發動！完全免疫了來自【${sourceLabel}】的傷害！`);
@@ -383,12 +440,14 @@ export async function applyDamage(rawAmount, sourceLabel = '未知傷害') {
     if (guard && (guard.hp || 0) > 1) {
       const guardDmg = guard.dragonMaskEquipped ? rawAmount * 2 : rawAmount;
       const nextHp = Math.max(0, (guard.hp || 0) - guardDmg);
-      appState.remotePlayers[link.guardSeat] = {
-        ...guard,
+      // H2 修復：過去只手動改本地 remotePlayers 物件、不發布——護衛玩家裝置
+      // 上的血量不會動、也收不到代扛通知（跨裝置失效）。改用 applyRemoteSeatPatch
+      // 讓補丁寫進護衛 shard 並以 retained 發布（同時處理本機/廣播/MQTT 三路）。
+      applyRemoteSeatPatch(link.guardSeat, {
         hp: nextHp,
         remoteEventTs: Date.now(),
-        remoteEventMsg: `⚔️【忠魂護駕】觸發！你替 #${p.seatNum} 號擋下了【${sourceLabel}】傷害（-${guardDmg} ❤️）！`
-      };
+        remoteEventMsg: `🛡️ 你為 #${p.seatNum} 號承受了【${sourceLabel}】傷害 ${guardDmg} 點（-${guardDmg} ❤️，剩 ${nextHp}）！`
+      });
       delete appState.roomMeta.guardLinks[p.seatCode];
       pushRoomMetaToSync();
       pushLog(`⚔️【忠魂護駕】#${link.guardNum} 號代你承受了【${sourceLabel}】的 ${guardDmg} 點傷害！`);
@@ -547,15 +606,26 @@ export function openRoleSkillModal() {
  * 技能主結算。presetTargetNum 為 null 時沿用當前掃描到的目標。
  * 冷卻先扣，但若前置條件不成立（例如護駕時自身血量太低）會退回冷卻，
  * 免得玩家平白損失一次冷卻。
+ * M1：目標存在性檢查放在扣冷卻「之前」——與其扣了再退回，不如根本不扣，
+ * 連 processActionDebuffTick 的負面狀態結算也一併跳過，語意最乾淨。
  */
 export async function executeRoleSkill(presetTargetNum = null) {
   const p = appState.player;
-  if (!p) return;
+  // L7: 倒地（hp 歸 0）狀態不能施展技能——技能是主動行動，倒地只能等主持人補血或解毒。
+  if (!p || p.hp <= 0) {
+    showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
+    return;
+  }
   const role = ROLES[p.roleId];
 
   const remain = skillRemainSec(p);
+  // M8 補強（review-mid #4）：易容模式下前置彈窗也不能洩漏技名——
+  // 旁人瞄到「【暗影潛行】冷卻中」就等於知道你是刺客。統一用遮蔽包裝。
+  const sk = appState.disguiseMode
+    ? (s) => s.replace(/【[^】]*】/g, '【？？？】')
+    : (s) => s;
   if (remain > 0) {
-    openModal('⏳ 技能冷卻中', `<p>【${role.skillName}】尚需 <strong>${remain} 秒</strong> 才能再次施展。</p>`);
+    openModal(sk('⏳ 技能冷卻中'), sk(`<p>【${role.skillName}】尚需 <strong>${remain} 秒</strong> 才能再次施展。</p>`));
     return;
   }
 
@@ -580,7 +650,23 @@ export async function executeRoleSkill(presetTargetNum = null) {
 
   // 護駕在血量過低時不成立，冷卻不扣。
   if (role.id === 'ROLE_XUANJIA' && p.hp < 2) {
-    openModal('⚠️ 氣血不足', '<p>【忠魂護駕】需要自身體力 2 點以上才施展得開。</p>');
+    openModal(sk('⚠️ 氣血不足'), sk('<p>【忠魂護駕】需要自身體力 2 點以上才施展得開。</p>'));
+    return;
+  }
+
+  // M1：帶目標的技能必須先確認目標真的「已報到上線」。
+  // 之前這裡直接扣冷卻就進結算：目標背號根本沒人報到時，
+  // damageRemoteSeat / applyRemoteSeatPatch 雖然對空 shard 不會動到血量，
+  // 但玩家會白白損失一次冷卻、日誌還寫「結算成功」，過程完全沉默無提示。
+  // 檢查放在扣冷卻「之前」，前置不成立就不扣、不結算、不寫日誌。
+  // 附帶效果：也不會再有「對不存在的 seat 寫 patch」的殘影入口（M2 的根源）。
+  // 範圍限制：targetType 為 target 的技能（含刺客／巡城尉／五毒等傷害技）；
+  // ally_or_self 在沒填背號時 targetData 是自己（本機 player 一定存在），不會誤擋。
+  if (targetType !== 'self' && !(targetType === 'ally_or_self' && !hasTarget) && !targetData) {
+    openModal(sk('🌫️ 目標未報到'),
+      sk(`<p>#${targetNum} 號玩家尚未報到或已不在線，【${role.skillName}】無法鎖定氣息。</p>
+       <p style="font-size:0.8rem; color:var(--text-muted);">本次施展未消耗冷卻，請確認目標背號後再試。</p>`));
+    pushLog(`🌫️【${role.skillName}】目標 #${targetNum} 號未報到或不在線，技能未施展（冷卻未消耗）。`);
     return;
   }
 
@@ -591,7 +677,14 @@ export async function executeRoleSkill(presetTargetNum = null) {
   renderGameView();
   schedulePlayerStateSync(true);
   if (roleSkillResult) {
-    openModal(roleSkillResult.title, roleSkillResult.body);
+    // M8 修復：防窺易容開啟時，技能結果彈窗標題原本直接寫出職業技名
+    // （如「🗡️【暗影潛行】」）——旁人瞄一眼螢幕就穿幫，讓防窺整個失效。
+    // 這裡只遮蔽「標題」：易容時改用代稱，內文（傷害數字等效果）仍正常顯示。
+    // 注意不動 resolveSkillEffect 本體（另一 agent 的範圍），只在彈窗出口加工。
+    const safeTitle = appState.disguiseMode
+      ? '⚠️ 技能發動（結果已隱藏）'
+      : roleSkillResult.title;
+    openModal(safeTitle, roleSkillResult.body);
   }
 }
 
@@ -774,7 +867,20 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
     if (candidates.length) {
       const picked = candidates[Math.floor(Math.random() * candidates.length)];
       addInventoryItem({ ...picked, qty: 1 });
+      // H4 修復：偷物品過去只是「複製」——只加進自己行囊、目標 shard 上的物品
+      // 原封不動，等於無中生有。比照下方偷金幣路徑，用 applyRemoteSeatPatch
+      // 對目標 inventory 扣減 qty（歸零即移除該項），並留訊息告知失主。
+      const remain = target.inventory
+        .map(it => it.id === picked.id ? { ...it, qty: (it.qty || 1) - 1 } : { ...it })
+        .filter(it => (it.qty || 1) > 0);
+      applyRemoteSeatPatch(targetSc, {
+        inventory: remain,
+        remoteEventTs: Date.now(),
+        remoteEventMsg: `🎒 你的【${picked.name}】被夜鶯偷走了！`
+      });
       pushLog(`🐦‍⬛ 妙手空空竊得【${picked.name}】！`);
+      renderGameView();
+      schedulePlayerStateSync(true);
       return {
         title: '🐦‍⬛ 妙手空空・得手',
         body: `<p>你從 <strong>#${targetNum} 號玩家</strong> 行囊中摸走了 <strong>【${picked.name}】×1</strong>！</p>`
@@ -819,6 +925,23 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
     return;
   }
 
+  const targetNum = presetTargetNum ? String(presetTargetNum).padStart(2, '0') : null;
+  if (!targetNum) {
+    openModal('🎯 尚未指定對象', '<p>虎符徵召需先指定一位玩家背號。</p>');
+    return;
+  }
+  // review-mid #2 + 複審補修：目標存在檢查必須放在扣詔令次數／扣冷卻之前——
+  // 過去順序顛倒（檢查在 :928 扣減之後），掃到未報到背號會白白損失一次詔令
+  // 加 180 秒冷卻，還彈出「已保留」的失實文案。僅 summon 模式需要目標；
+  // shield 分支在下方不受影響（扣減緊接其後，此時已通過全部檢查）。
+  const targetSc = `PLAYER_${targetNum}`;
+  const targetData = appState.remotePlayers[targetSc];
+  if (!targetData) {
+    openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到，虎符無人可徵。詔令次數與冷卻已保留。</p>`);
+    pushLog(`👑【虎符徵召】#${targetNum} 號未報到，詔令未生效（次數與冷卻已保留）。`);
+    return;
+  }
+
   p.emperorUsedCount = (p.emperorUsedCount || 0) + 1;
   p.skillCooldownEnd = Date.now() + 180 * 1000;
   processActionDebuffTick();
@@ -835,21 +958,14 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
     return;
   }
 
-  const targetNum = presetTargetNum ? String(presetTargetNum).padStart(2, '0') : null;
-  if (!targetNum) {
-    openModal('🎯 尚未指定對象', '<p>虎符徵召需先指定一位玩家背號。</p>');
-    return;
-  }
-  const targetSc = `PLAYER_${targetNum}`;
   const targetRole = ROLES[appState.seatAssignments[targetSc] || 'ROLE_MILITIA'];
   const isLoyal = targetRole.faction === 'good';
 
   if (isLoyal) {
     p.hp = Math.min(p.maxHp, p.hp + 2);
     p.debuffs = [];
-    const prevSummon = appState.remotePlayers[targetSc] || {};
     applyRemoteSeatPatch(targetSc, {
-      hp: prevSummon.maxHp ? Math.min(prevSummon.maxHp, (prevSummon.hp || 0) + 2) : prevSummon.hp,
+      hp: targetData.maxHp ? Math.min(targetData.maxHp, (targetData.hp || 0) + 2) : targetData.hp,
       debuffs: [],
       remoteEventTs: Date.now(),
       remoteEventMsg: '👑 奉天承運！天子頒布【虎符徵召】，你的體力恢復 +2 ❤️ 並淨化所有異常狀態！'
@@ -888,6 +1004,12 @@ export function plantTrapAtSite(siteCode, siteTitle) {
   const remain = skillRemainSec(p);
   if (remain > 0) {
     openModal('⏳ 機關冷卻中', `<p>【天羅地網】尚需 <strong>${remain} 秒</strong>。</p>`);
+    return;
+  }
+  // review-high #5（低優先 TOCTOU）：兩名魔匠在同步傳播窗口內同時掃同一站點
+  // 都會通過 scanner.js 的入口檢查，這裡寫入前再確認一次，後到者不覆蓋先到者。
+  if (appState.roomMeta?.siteTraps?.[siteCode]) {
+    openModal('⚠️ 已有機關', `<p>${siteTitle} 已埋有其他魔匠的【天羅地網】，本次未耗費冷卻。</p>`);
     return;
   }
   p.skillCooldownEnd = Date.now() + 90 * 1000;
@@ -976,7 +1098,12 @@ export function openBeastHuntModal() {
 export async function huntBeast(tierKey) {
   const p = appState.player;
   const beast = BEAST_TIERS[tierKey];
-  if (!p || !beast) return;
+  // L7: 倒地（hp 歸 0）狀態不能發起討伐——討伐是主動行動，且戰敗還會再扣血。
+  if (!p || p.hp <= 0) {
+    showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
+    return;
+  }
+  if (!beast) return;
 
   const cooldownMs = 90000;
   const elapsed = Date.now() - (appState.lastBeastTime || 0);
@@ -1024,8 +1151,14 @@ export async function huntBeast(tierKey) {
   appState.roomMeta.beastHuntLog.unshift({ seat: p.seatCode, tier: tierKey, win: false, at: Date.now() });
   if (appState.roomMeta.beastHuntLog.length > 30) appState.roomMeta.beastHuntLog.length = 30;
   pushRoomMetaToSync();
-  const dmg = await applyDamage(beast.failDamage, `${beast.name}反擊`);
-  pushLog(`🐉 討伐【${beast.name}】失敗，被反咬 ${dmg} 點！`);
+  // L11：血月決戰期異獸受月華催動而狂暴，反擊傷害 +2——讓 data.js 中
+  // 「血月期間的主要風險來源」的描述有實際機制對應，而不是純裝飾。
+  // 選傷害加成而非成功率懲罰，是因為本遊戲的勝敗判定是純戰力門檻
+  // （power >= recPower），沒有隨機成功率可調；在既有的 failDamage 上
+  // 疊加是改動最小、也不影響戰力平衡軸（門檻不變）的加成方式。
+  const bloodMoonBonus = appState.bloodMoon ? 2 : 0;
+  const dmg = await applyDamage(beast.failDamage + bloodMoonBonus, `${beast.name}反擊${bloodMoonBonus ? '（血月狂暴）' : ''}`);
+  pushLog(`🐉 討伐【${beast.name}】失敗，被反咬 ${dmg} 點！${bloodMoonBonus ? '（🌕 血月加成 +2）' : ''}`);
   openModal(`❌ 討伐失敗・${beast.name}`, `
     <p>你的戰力 ${power} 不足以制伏 ${beast.recPower} 戰力的異獸。</p>
     <p style="color:#fca5a5; font-weight:700;">被反咬 ${dmg} 點傷害。</p>
@@ -1082,7 +1215,10 @@ export function renderGameView() {
   }
   if (hasDragonMaskEquipped(p)) pills.push('<span class="debuff-pill">🐲 龍影假面（承傷 ×2）</span>');
   if (p.imperialShieldUntil && Date.now() < p.imperialShieldUntil) pills.push('<span class="debuff-pill">🛡️ 護體金鐘</span>');
-  if (appState.roomMeta.guardLinks[p.seatCode]) pills.push('<span class="debuff-pill">⚔️ 忠魂護駕（有人代扛）</span>');
+  // L4: 護衛連結有時效（expiresAt），過期的連結在 applyDamage 結算時本來就不會生效，
+  // pill 若照樣顯示「有人代扛」會讓玩家誤以為自己還受保護。過期就不顯示。
+  const guardLink = appState.roomMeta.guardLinks[p.seatCode];
+  if (guardLink && guardLink.expiresAt > Date.now()) pills.push('<span class="debuff-pill">⚔️ 忠魂護駕（有人代扛）</span>');
 
   debuffBox.innerHTML = pills.length === 0
     ? '<span style="font-size:0.75rem; color:var(--text-muted);">氣息平穩・無異常狀態</span>'
@@ -1107,9 +1243,15 @@ export function renderGameView() {
   renderPuzzleProgress();
   renderTrapPanel(p);
 
-  document.getElementById('eventLogList').innerHTML = appState.logs
-    .map(line => `<div class="log-entry">${line}</div>`)
+  // M8 修復：日誌洩漏真身。pushLog 寫進的訊息常帶【技名】括號（如
+  // 「🗡️【暗影潛行】對 #05 號造成…」），防窺易容開啟時旁人掃一眼
+  // 事件日誌就能讀出職業。在渲染層統一遮蔽：易容時把「【…】」括號
+  // 內容換成「？？？」。放渲染層而不是 pushLog 寫入層，是因為日誌是
+  // 同一份原始紀錄——玩家自己關掉防窺後仍應能看到完整技名。
+  const logHtml = appState.logs
+    .map(line => `<div class="log-entry">${disguised ? line.replace(/【[^】]*】/g, '【？？？】') : line}</div>`)
     .join('');
+  document.getElementById('eventLogList').innerHTML = logHtml;
 }
 
 function renderSkillPanel(p, role, disguised) {
@@ -1263,6 +1405,14 @@ export function pushLog(msg) {
 export function addInventoryItem(itemObj) {
   const p = appState.player;
   if (!p) return;
+  // L6: 夜鶯「妙手空空」等從遠端 shard 傳來的輕量物品只有 id（甚至缺 desc），
+  // 直接塞進行囊會出現名稱／描述空白的道具。這裡統一從 data.js 的 SHOP_CATALOG
+  // 按 id 補齊 name/desc/category/price 等欄位——一處修復覆蓋所有「來自 shard 的輕量物品」
+  // 路徑，不必逐個改動取得物品的來源函式。
+  const catalogDef = SHOP_CATALOG.find(i => i.id === itemObj.id);
+  if (catalogDef && (!itemObj.name || !itemObj.desc)) {
+    itemObj = { ...catalogDef, ...itemObj, name: itemObj.name || catalogDef.name, desc: itemObj.desc || catalogDef.desc };
+  }
   const found = p.inventory.find(i => i.id === itemObj.id);
   if (found) {
     found.qty += (itemObj.qty || 1);
@@ -1275,6 +1425,11 @@ export function addInventoryItem(itemObj) {
 
 export async function handleExploreSite() {
   const p = appState.player;
+  // L7: 血量歸零即「倒地」——探索是消耗行動，倒地時應被主持人補血（天恩）或解毒後才能繼續。
+  if (!p || p.hp <= 0) {
+    showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
+    return;
+  }
   const now = Date.now();
   const cooldownMs = (p.talent && p.talent.includes('腳力')) ? 20000 : 30000;
   const elapsed = now - appState.lastExploreTime;
@@ -1323,6 +1478,11 @@ export async function handleExploreSite() {
 
 export function openMerchantModal() {
   const p = appState.player;
+  // L7: 倒地狀態下買賣也是「行動」，一律擋下（與探索／討伐／施法同一閘門口徑）。
+  if (!p || p.hp <= 0) {
+    showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
+    return;
+  }
   const discount = (p.talent && p.talent.includes('辯才')) ? 0.85 : 1;
 
   const buyListHtml = SHOP_CATALOG.map(item => {
@@ -1453,6 +1613,12 @@ export function verifyAltarMantra() {
   const code = (document.getElementById('altarMantraInput')?.value || '').trim();
   if (code === ALTAR_MANTRA) {
     pushLog('🎉 6 位五行真言應驗！八門長生陣徹底瓦解，忠良陣營獲得最終勝利！');
+    // L8：破陣成功把全場進度推上線。pushRoomMetaToSync 會透過 sanitizeRoomMeta
+    // 帶上 puzzlesSolved（含本次破陣後仍為 true 的四碑狀態），retained 房間文件
+    // 讓任何裝置重整／後進場都拿得到，破陣進度不再因頁面重整歸零。
+    // 取捨：roomMeta 沒有事件通道，其他裝置不會因此彈出「已破陣」提示，
+    // 只保證進度持久化；全場慶祝彈窗留給主持人公告（announcement）管道。
+    try { pushRoomMetaToSync(); } catch (e) { /* 離線單機局無同步通道，靜默略過 */ }
     openModal('🏆 長生陣破・天地清明！', `
       <p style="font-size:0.95rem; color:var(--gold-light); font-weight:700;">
         五行真言共鳴八門陣眼，崑崙迷陣應聲瓦解！天子與眾忠良成功生還！

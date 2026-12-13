@@ -361,8 +361,23 @@ export async function startCameraScanner(scanMode = 'game') {
       new Promise((_, rej) => setTimeout(() => rej(new Error('CAMERA_TIMEOUT')), ms))
     ]);
     let stream = null;
+    // L3: 逾時是靠 Promise.race 輸掉，但輸掉後原本的 getUserMedia promise 仍會在稍後
+    // resolve（例如使用者這時才點了允許），那個沒人持有的 stream 就成了洩漏——
+    // 相機指示燈會一直亮著。做法：race 前先在原 promise 上掛 then，
+    // resolve 時檢查 raceLost flag：已逾時就直接把 tracks 停掉，未逾時才正式使用。
+    let raceLost = false;
+    const claimStream = (promise) => {
+      promise.then(s => {
+        if (raceLost) {
+          s.getTracks().forEach(t => t.stop());
+        } else {
+          stream = s;
+        }
+      }).catch(() => {});
+      return withTimeout(promise);
+    };
     try {
-      stream = await withTimeout(navigator.mediaDevices.getUserMedia({
+      await claimStream(navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: appState.camera.facingMode },
           width: { ideal: 1280 },
@@ -371,6 +386,11 @@ export async function startCameraScanner(scanMode = 'game') {
         audio: false
       }));
     } catch (_) {
+      // 第一次逾時／失敗就認定 race 已輸：之後晚到的首選串流一律直接停掉。
+      raceLost = true;
+      // fallback 不能再走 claimStream——它會在同樣的 raceLost 旗標下把
+      // fallback 串流也停掉（審查發現：raceLost 只該管第一次的晚到串流）。
+      // fallback 直接 await：它 resolve 後串流就是要用的那一個。
       stream = await withTimeout(navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
     }
 
@@ -522,7 +542,8 @@ export function openScannerModal(scanMode = 'game') {
   setTimeout(() => startCameraScanner(scanMode), 50);
 }
 
-export function handleScannedCode(rawCode, scanMode = 'game') {
+// L5: 改成 async，讓陷阱流程可以先 await 完再開站點彈窗；呼叫端（掃碼事件）本來就不依賴同步回傳值。
+export async function handleScannedCode(rawCode, scanMode = 'game') {
   stopCameraScanner();
   const code = (rawCode || '').trim().toUpperCase();
   if (!code) {
@@ -545,7 +566,54 @@ export function handleScannedCode(rawCode, scanMode = 'game') {
   const station = SITE_STATIONS.find(st => st.code === code);
   if (station) {
     appState.scannedSiteCode = code;
-    triggerSiteTrapIfArmed(code, station.name);
+    // L5: triggerSiteTrapIfArmed 是 async（內部 await applyDamage 後才開陷阱彈窗），
+    // 之前沒 await，站點彈窗（探索／行商／考題等）會立刻蓋掉還沒彈出來的陷阱彈窗，
+    // 玩家根本不知道自己踩了陷阱。等陷阱流程（含傷害結算與彈窗）走完再開站點彈窗。
+    const trapped = await triggerSiteTrapIfArmed(code, station.name);
+    // H5 補丁（review-high #3）：trapped=true 時 trap 流程已開出陷阱傷害彈窗，
+    // 若不 return 會落到下面 L595 的站點分支，openModal 是單一容器、後開蓋前開，
+    // 陷阱彈窗會被站點彈窗立刻覆蓋（L5 修復目標半失效）——踩中陷阱就終止。
+    if (trapped) return;
+    // H5 修復：全站沒有任何入口會生成 data-action="plant-trap"，千機魔匠的
+    // 【天羅地網】根本埋不出去（main.js 的 plant-trap 分支是死代碼）。在此補上
+    // 入口：千機魔匠掃到站點碼時先開「埋設陷阱」確認彈窗，按下後走 plant-trap
+    // 分支呼叫 plantTrapAtSite（冷卻 90s 已在該函數內處理）。每站點同時只允許
+    // 一個陷阱（siteTraps 以站點碼為 key、單陷阱結構，被觸發即清除），已有陷阱
+    // 時不顯示入口，避免覆蓋他人預埋的機關。
+    if (appState.player && appState.player.roleId === 'ROLE_TRAPSMITH'
+        && !appState.roomMeta?.siteTraps?.[code]) {
+      // H5 補丁（review-high #2）：千機魔匠同時是正常玩家，掃站點也可能要
+      // 探索／行商／破陣。埋設彈窗提供「不埋設，直接進入站點」按鈕，
+      // 按下後走該站點原本的入口函數，而不是被 early return 擋死。
+      const enterDirect = () => {
+        switch (code) {
+          case 'KUNLUN_EXPLORE': return handleExploreSite();
+          case 'KUNLUN_MERCHANT': return openMerchantModal();
+          case 'KUNLUN_BEAST': return openBeastHuntModal();
+          case 'KUNLUN_ALTAR': return openAltarBreakModal();
+          default: {
+            const pz = /^KUNLUN_PUZZLE_([1-4])$/.exec(code);
+            if (pz) return openPuzzleChallengeModal(parseInt(pz[1], 10));
+            closeModal();
+          }
+        }
+      };
+      // 按鈕接線：openModal 的按鈕由 main.js 的全域 click 委派派發，
+      // 閉包無法直接放進 data-action，因此掛在 appState 上由 enter-site-direct 分支取用。
+      appState.pendingSiteEnter = enterDirect;
+      openModal('⚙️ 千機魔匠・埋設機關', `
+        <p>你已抵達 <strong>${station.name}</strong>。要在此站點埋設【天羅地網】機關陷阱嗎？</p>
+        <p style="font-size:0.8rem; color:var(--text-muted);">埋設後進入 90 秒冷卻；非逆黨玩家掃描此站點將觸發並承受 2 點傷害，觸發一次後陷阱即失效。每個站點同時只能存在一個陷阱。</p>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+          <button type="button" class="btn btn-gold" data-action="plant-trap" data-site="${code}">
+            ⚙️ 在 ${station.name} 埋設陷阱
+          </button>
+          <button type="button" class="btn btn-dark" data-action="enter-site-direct">🚪 不埋設，直接進入站點</button>
+          <button type="button" class="btn btn-dark" data-action="close-modal">取消</button>
+        </div>
+      `);
+      return;
+    }
   }
 
   if (code === 'KUNLUN_EXPLORE') return handleExploreSite();
