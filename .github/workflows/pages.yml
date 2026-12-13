@@ -1,0 +1,46 @@
+name: Deploy APP to GitHub Pages
+
+# 網站內容在 APP/ 資料夾，但 GitHub Pages 的分支部署只能選 / 或 /docs，
+# 無法直接指向 APP/。所以改用 Actions：把 APP/ 打包成網站產物再發布。
+#
+# 對非技術讀者的意義：根目錄只有「APP」和「專案介紹.pdf」兩樣東西，
+# 找不到 src、tools、CHANGELOG 這些他不需要看的東西。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'APP/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:        # 也可在 Actions 頁面手動按執行
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 確認 APP/ 有入口檔
+        run: |
+          test -f APP/index.html || { echo "APP/index.html 不存在"; exit 1; }
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: APP        # 只發布這個資料夾
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
