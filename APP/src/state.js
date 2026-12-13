@@ -12,6 +12,10 @@ export const appState = {
   dealStamp: 0,
   announcement: '',
   totalPlayers: 20,
+  // 房間探測旗標：MQTT 已連上但尚未確定線上有沒有房間文件的過渡期（retained
+  // 訊息最長 2+1.2 秒才回來）。這段期間報到的玩家不能當作「離線單機局」放行，
+  // 否則會繞過候陣營地直接領牌——見 sync.js isDealAuthoritative()。
+  roomProbePending: true,
   playerQrRange: 'all',
   isAdmin: false,
   adminActiveTab: 'roles',

@@ -77,8 +77,22 @@ export function isDealAuthoritative() {
   // 房間文件在線上存在：applyRoomDocData 已檢查過戳記，roomExistsRemote
   // 且 bestDealStamp === 0 就是「房間開了但還沒發牌」的中間狀態 → 未開局。
   if (appState.syncMode === 'mqtt' && appState.roomExistsRemote) return false;
+  // MQTT 已連上但房間探測還沒完成（retained 最長 2+1.2 秒才回來）：
+  // 這不是離線單機局，不能放行——否則玩家在探測窗口內報到會繞過候陣營地
+  // 直接領到種子牌（手機網路慢，這個窗口特別容易踩中）。呼叫端收到 false
+  // 且探測未完成時，應稍候重判而不是立刻放行。
+  if (appState.syncMode === 'mqtt' && appState.roomProbePending) return false;
   // 離線或狀態未知：放行（單機測試、本機多視窗、代理暫時連不上）。
   return true;
+}
+
+/**
+ * 探測窗口結束：房間文件確認存在或確定不存在後呼叫。
+ * 確定不存在時由本機建立房間文件（ensureRoomDocPublished 的尾段）。
+ */
+export function settleRoomProbe(exists) {
+  appState.roomProbePending = false;
+  if (exists) appState.roomExistsRemote = true;
 }
 
 export function getRoomTopics(roomCode = currentRoom) {
@@ -116,6 +130,7 @@ export async function initSyncEngine() {
     setSyncState('mqtt', '☁️ 雲端多人連線', currentBrokerLabel());
   } else {
     setSyncState('local', '📡 本機多視窗（連線失敗）', '');
+    appState.roomProbePending = false; // 本機模式沒有探測這回事，直接放行
     showToast('⚠️ 無法連上同步伺服器，目前為本機模式');
   }
 
@@ -160,6 +175,9 @@ async function connectBroker() {
           if (c !== client) return;
           client = null;
           setSyncState('local', '📡 連線中斷・重連中', '');
+          // 斷線重連期間會再次走過探測窗口（重連成功後 ensureRoomDocPublished
+          // 會重新跑），先重新掛起旗標，避免重連窗口內的報到被誤當離線局放行。
+          appState.roomProbePending = true;
           scheduleReconnect();
         });
         return true;
@@ -189,6 +207,9 @@ function scheduleReconnect() {
       // 斷線期間可能漏掉發牌。重連後主動要一份現狀，
       // 而不是假設 retained 會把期間的變化補上（它不會——retain 只保存最後一則）。
       requestRoomStateSnapshot();
+      // 重連後重跑探測窗口：retained 房間文件最長 2+1.2 秒內回來會自行 settle；
+      // 若沒回來，ensureRoomDocPublished 的尾段會 settle 並由本機建立房間文件。
+      ensureRoomDocPublished();
       showToast('✅ 已重新連上同步伺服器');
     } else {
       scheduleReconnect();
@@ -305,6 +326,11 @@ export async function subscribeToRoom(roomCode) {
     // 污染整場。這裡的每一行都是在拆掉這種跨房間的污染路徑。
     appState.remotePlayers = {};
     appState.roomExistsRemote = false;
+    // 新房間的探測必須重新掛起：舊房間的探測結論（存在／不存在）對新房間
+    // 一概無效。缺了這行，玩家「查詢新房間 → 立刻報到」時 pending 已是
+    // false，isDealAuthoritative() 會誤判成離線單機局而放行種子牌，
+    // 繞過候陣營地——正是 V1.3.5 要修的那個競態的殘餘入口。
+    appState.roomProbePending = true;
     bestDealStamp = 0;
     appState.dealStamp = 0;
     appState.seatAssignments = {};
@@ -346,14 +372,16 @@ function ensureRoomDocPublished() {
   // 讓「誰先開誰當莊」自然成立，不必指定主持人先開。
   if (roomWaitTimer) clearTimeout(roomWaitTimer);
   roomWaitTimer = setTimeout(() => {
-    if (!appState.roomExistsRemote) {
-      // 先問一輪再自己建：retained 在某些代理上不會送達（見 DEFAULT_BROKERS），
-      // 若不問就自己發，就會出現「明明有人在玩、卻被當成新房間」而蓋掉戳記。
-      requestRoomStateSnapshot();
-      setTimeout(() => {
-        if (!appState.roomExistsRemote) pushRoomStateToSync();
-      }, 1200);
-    }
+    // retained 房間文件若已抵達，handleIncoming 已 settle 探測，這裡直接收尾。
+    if (appState.roomExistsRemote) { settleRoomProbe(true); return; }
+    // 先問一輪再自己建：retained 在某些代理上不會送達（見 DEFAULT_BROKERS），
+    // 若不問就自己發，就會出現「明明有人在玩、卻被當成新房間」而蓋掉戳記。
+    requestRoomStateSnapshot();
+    setTimeout(() => {
+      if (!appState.roomExistsRemote) pushRoomStateToSync();
+      // 探測結束：不論線上有沒有房間文件，探測窗口關閉。
+      settleRoomProbe(appState.roomExistsRemote);
+    }, 1200);
   }, 2000);
 }
 
@@ -368,6 +396,7 @@ function handleIncoming(topic, msg) {
 
   if (topicMatches(t.room, topic)) {
     appState.roomExistsRemote = true;
+    appState.roomProbePending = false; // 房間文件抵達 = 探測完成
     applyRoomDocData(msg);
     return;
   }

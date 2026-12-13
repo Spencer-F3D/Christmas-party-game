@@ -2,6 +2,36 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.3.5] — 2026-12-13
+
+**候陣無漏版。** V1.3.1 的「候陣營地」（主持人發牌前報到先進候陣、等權威牌）在真機上
+被發現可以完全繞過：手機網路慢時，MQTT 房間探測（retained 最長 2+1.2 秒才回）還沒
+完成，玩家就已經按了報到——`isDealAuthoritative()` 走「離線單機局放行」分支，直接領
+種子牌進遊戲，候陣營地形同虛設。
+
+### 修復
+
+- **探測窗口內不放行**（`APP/src/sync.js` `isDealAuthoritative()`）：新增分支——
+  MQTT 已連上且 `appState.roomProbePending` 為 true 時回 false。呼叫端（報到擋門）
+  在探測未完成時會先讓玩家進候陣營地，探測結束後由既有機制（權威牌到達或房間文件
+  settle）自然接手。
+- **探測旗標生命週期**（`APP/src/sync.js`）：新增 `settleRoomProbe(exists)`；四個
+  settle 點——房間文件抵達（`handleIncoming`）、探測窗口收尾（`ensureRoomDocPublished`
+  尾段）、broker 連線失敗轉本機模式（`initSyncEngine`）、重連成功重跑探測前重新掛起
+  （`onClose` → `roomProbePending = true`）。
+- **換房重新掛起**（`APP/src/sync.js` `subscribeToRoom()` roomChanged 分支）：換房等於
+  換一場遊戲，舊房間的探測結論對新房間無效——補上 `appState.roomProbePending = true`。
+  缺這行時「查詢新房間 → 立刻報到」仍是繞過入口（瀏覽器實測重現後修復）。
+
+### 驗證
+
+- 全新房間 + 立即報到 → 進候陣營地（`probePendingAtCheckin=true` → `waitingView`）✓
+- 探測結束（無人發牌）→ 留在候陣營地等主持人 ✓
+- 已發牌房間（本機戳記 > 0）→ 直接進遊戲領牌 ✓
+- 預設房 KL2026 重載後報到 → 房間文件已存在且帶舊戳記 → 直接進遊戲（歷史房間行為
+  不變）✓
+- `python dev/tools/check_all.py` 六關全綠 ✓
+
 ## [V1.3.4] — 2026-12-13
 
 **任意人數版。** 現場人數常常不是整檔（13、19、23 人），但總控台只給 6/10/20/30/40 五個預設按鈕，主持人只能逐職業手動微調。
