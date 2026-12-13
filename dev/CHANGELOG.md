@@ -2,6 +2,21 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.3.2] — 2026-12-13
+
+**隔離頻道版。** 現場實測發現全場玩家「連顯露真身後都是民兵」。逐鏈重現後確認身分鏈路本身無 bug；唯一成立成因是**配額表（roleCounts）被歸零**：發牌照表洗牌，表全 0 就人人無牌，報到時全部 fallback 成民兵（`game.js` 的 `|| 'ROLE_MILITIA'`）。歸零途徑是仍開著的舊版分頁持續把上一場的房間狀態 push 回同一組 MQTT 主題。本版不改玩法，只把新舊版隔離開。
+
+### 變更
+
+- **`APP/src/sync.js` — `TOPIC_ROOT` 從 `kunlun-maze/v1` 升為 `kunlun-maze/v2`**。所有房間／玩家／握手主題都在這個根之下（`getRoomTopics()` 唯一拼接點），改一行即整體切換。效果：已開著的舊版分頁仍在 v1 頻道上講話，但 v2 頁面根本訂閱不到——污染源瞬間變成自言自語的旁觀者，**不必逐一關閉未知數量的舊分頁**。
+- **`APP/src/version.js`** — 版本徽章升 V1.3.2「隔離頻道版」。
+- **`README.md` §8** — 新增第 6 條：日後若再遇同類污染，把 `TOPIC_ROOT` 版本號再往上改（v3、v4…）即可重演同樣的隔離。
+
+### 驗證
+
+- `grep -rln "kunlun-maze" APP/` 僅命中 `src/sync.js`——主題根確實只有一處拼接點。
+- 瀏覽器實測：清空 `seatAssignments` 後 `checkinPlayer('PLAYER_05')` → 民兵 fallback 重現；`applyRemoteAssignments({PLAYER_05: ROLE_EMPEROR}, 30, stamp)` → 立即轉為皇帝（10/10 血）、「顯露真身」顯示皇帝。身分替換鏈路（checkin → syncPlayerRoleWithAssignment → hud）全程正常，證實問題在資料（配額表）而非程式。
+
 ## [V1.3.1] — 2026-12-13
 
 **候陣營地版。** V1.3.0 的「報到擋門」擋住了時序問題，卻帶來新的現場摩擦：主持人還沒發牌時，玩家按報到只會得到一句 toast 彈回大廳，什麼也做不了，還會反覆再按。這一版把「等待」變成一個真正的狀態：先登記報到、進候陣營地，發牌後自動進場。

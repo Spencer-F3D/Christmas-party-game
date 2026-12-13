@@ -34,7 +34,7 @@ const DEFAULT_BROKERS = [
   'wss://broker.emqx.io:8084/mqtt'
 ];
 
-const TOPIC_ROOT = 'kunlun-maze/v1';
+const TOPIC_ROOT = 'kunlun-maze/v2';
 
 // 房間文件（含發牌結果）的保存期限。超過就當作上一場的殘留資料丟掉。
 // 一場派對不會連續玩 6 小時，這個值足夠寬鬆，但足以擋掉隔天的舊牌。

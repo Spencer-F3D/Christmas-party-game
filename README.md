@@ -296,6 +296,9 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 4. **代理殘留資料有 6 小時保存期限**（`sync.js` 的 `STALE_ROOM_MS`），
    避免隔週再玩時新玩家拿到上一場的牌。
 5. **`dev/original/` 內的單檔是壞的**（報到會崩潰），留著只為對照，**不要部署**。
+6. **V1.3.2 起主題頻道為 `kunlun-maze/v2`**（`sync.js` 的 `TOPIC_ROOT`）。
+   升版時若發現舊版頁面仍在線上污染新局（殘留配額表讓全場變民兵），把 `TOPIC_ROOT`
+   的版本號 `v2` 改成 `v3` 即可整體隔離——舊頁面講舊頻道，新頁面聽不見，不必關掉它們。
 
 ---
 
@@ -313,5 +316,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.3.1**（候陣營地版）· 2026-12-13
-歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
+**V1.3.2**（隔離頻道版）· 2026-12-13
+通訊頻道升級為 `kunlun-maze/v2`，與舊版頁面完全隔離：未關閉的舊分頁不再污染新局配額表
+（成因見 dev/CHANGELOG.md V1.3.2）。歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
