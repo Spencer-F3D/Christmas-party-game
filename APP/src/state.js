@@ -28,6 +28,9 @@ export const appState = {
   },
   seatAssignments: {},
   remotePlayers: {},
+  // 候陣營地（V1.3.1）：玩家已登記報到但主持人尚未發牌時的暫存身分。
+  // 權威牌抵達後清空，正式轉入 checkinPlayer。
+  waitingSeat: null,
   lastHandledAdminCmd: null,
   player: null,
   // 最近一次掃到的玩家背號／場地代碼：技能面板與陷阱入口都靠它預填目標。

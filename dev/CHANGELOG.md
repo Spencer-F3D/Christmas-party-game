@@ -2,6 +2,38 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.3.1] — 2026-12-13
+
+**候陣營地版。** V1.3.0 的「報到擋門」擋住了時序問題，卻帶來新的現場摩擦：主持人還沒發牌時，玩家按報到只會得到一句 toast 彈回大廳，什麼也做不了，還會反覆再按。這一版把「等待」變成一個真正的狀態：先登記報到、進候陣營地，發牌後自動進場。
+
+### 新增：候陣營地（waitingView）
+
+- **`APP/index.html` — `#waitingView`（新增視圖）** — 中繼頁：顯示房號、已登記的背號與姓名、「⏳ 等待主持人發牌…」狀態條，以及「返回報到大廳」按鈕。頁面文案明確告知「發牌完成後會自動轉入身分卡，不必重新報到」。
+- **`APP/src/ui.js` — `switchExclusiveView()`** — 視圖清單加入 `waitingView`。
+- **`APP/src/state.js` — `appState.waitingSeat`（新增欄位）** — 候陣玩家的暫存身分（seatCode／seatNum／name）。此時 `appState.player` 保持 `null`：候陣玩家沒有牌，任何依賴 `player` 的渲染與同步都不該把他當成已入場。
+- **`APP/src/game.js`** —
+  - `enterWaitingCamp()`（新增）：擋門分支改走這裡。清理跨背號的殘影身分、寫入 `waitingSeat`、填頁面文字、即時同步在場宣告、切到 `waitingView`。
+  - `tryLeaveWaitingCamp()`（新增導出）：權威牌抵達（`isDealAuthoritative()` 翻正）時，回填報到表單、清掉 `waitingSeat`、直接呼叫 `checkinPlayer(seatCode)` 正式領牌——自動轉場不經玩家之手。
+  - `renderWaitingCampStatus()`（新增導出）：轉場瞬間把狀態條換成「🎴 身分牌已送達，正在轉入遊戲…」。
+  - `checkinPlayer()` 擋門分支：toast 彈回改為 `enterWaitingCamp(seatCodeOverride)`。掃碼報到走同一入口，所以 QR 快速報到同樣進候陣。
+  - `applyRemoteAssignments()`：收牌後補呼叫 `tryLeaveWaitingCamp()`。
+- **`APP/src/sync.js`** —
+  - `publishWaitingPlayerPresence()`（新增）：候陣玩家的在場宣告——只送 seatCode／seatNum／name／`waiting: true`／lastSeen，不帶職業血量。主持人座位表立刻看得到「已報到：某某」，但職業欄保持未知。
+  - `schedulePlayerStateSync()`：無 `player` 但有 `waitingSeat` 時改送在場宣告。
+  - `applyRoomDocData()` 末端補呼叫 `tryLeaveWaitingCamp()`——房間文件更新也可能帶來權威牌。
+  - 三處身分清除點（本機 PLAYER_RESET 廣播、換房間、admin RESET）補清 `waitingSeat`，避免候陣殘影跨局漂流。
+- **`APP/src/game.js` — 轉場觸發鏈總覽**：`applyRemoteAssignments`（線上收牌）→ `tryLeaveWaitingCamp` → `checkinPlayer`。離線單機局 `isDealAuthoritative` 一律放行，本來就不會進候陣。
+
+### 修正
+
+- `APP/index.html` 頂欄版本徽章的靜態後備文字從 V1.2.0 補到 V1.3.1（正常情況會被 `applyVersionBadge` 覆寫，但首幀閃現的是這個靜態值）。
+
+### 驗證
+
+- `python dev/tools/check_all.py`：六關全綠（語法／模組／DOM id／action 對照 54 項一致／QR 13 枚獨立解碼全中）。
+- `node dev/tools/check-imports.mjs`：無未使用 import。
+- 瀏覽器實測（本機 `http.server`，雙分頁模擬玩家＋主持人）：玩家選 #05「候陣測試員」報到 → 進候陣營地（房號 TESTV131、座位行正確）→ 主持人分頁輸密碼開總控台「🎲 一鍵隨機分配並同步開局」→ 玩家分頁**約 2 秒內自動轉入主遊戲畫面**，領到 #05 身分（防窺易容、6/6 血、60G、行囊九轉回春丹）。返回大廳再報到（已開局）直接進遊戲不經候陣。全程 console error 為 0。
+
 ## [V1.3.0] — 2026-12-13
 
 **等待開局版。** 修一個現場會踩到的時序問題：玩家在主持人還沒發牌前就報到入座，會先領到一份由「房號＋配置」推導的種子牌；等主持人真正發牌後，身分會被權威牌整份覆蓋，等於白報一輪，而且報到表上先出現一堆「還沒到場」的假報到，主持人無法判斷誰真的來了。

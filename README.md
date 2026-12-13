@@ -313,5 +313,5 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.2.1**（自檢誤報修復版）· 2026-12-13
+**V1.3.1**（候陣營地版）· 2026-12-13
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

@@ -2,7 +2,7 @@ import { appState } from './state.js';
 import { ROLES } from './data.js';
 import { showToast, switchExclusiveView } from './ui.js';
 import { renderGameView, pushLog, populateSeatDropdown,
-         applyRemoteAssignments, applyLocalFallbackDeal } from './game.js';
+         applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp } from './game.js';
 import { refreshAdminMonitorIfOpen } from './admin.js';
 import { MqttLite, topicMatches } from './mqttlite.js';
 
@@ -275,6 +275,11 @@ function initLocalChannel() {
       delete appState.remotePlayers[d.seatCode];
       if (appState.player && appState.player.seatCode === d.seatCode) {
         appState.player = null;
+        appState.waitingSeat = null;
+        switchExclusiveView('lobbyView');
+        showToast('⚠️ 主持人已重置你的背號報到狀態');
+      } else if (appState.waitingSeat && appState.waitingSeat.seatCode === d.seatCode) {
+        appState.waitingSeat = null;
         switchExclusiveView('lobbyView');
         showToast('⚠️ 主持人已重置你的背號報到狀態');
       }
@@ -312,6 +317,7 @@ export async function subscribeToRoom(roomCode) {
       appState.logs = [];
       switchExclusiveView('lobbyView');
     }
+    appState.waitingSeat = null;
 
     // 依新房間號重新算一份種子牌（seed 含 roomId，所以牌一定不同），
     // 讓大家在新房間能立刻報到。
@@ -467,6 +473,8 @@ export function applyRoomDocData(data) {
 
   updateRoomStatusBanner();
   populateSeatDropdown();
+  // 候陣營地（V1.3.1）：房間文件更新可能帶來權威牌，試著轉入遊戲。
+  tryLeaveWaitingCamp();
   if (appState.activeView === 'gameView' && appState.player) renderGameView();
   refreshAdminMonitorIfOpen();
 }
@@ -525,6 +533,7 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
         renderGameView();
       } else if (remoteData.adminCommandType === 'RESET') {
         appState.player = null;
+        appState.waitingSeat = null;
         switchExclusiveView('lobbyView');
         showToast('⚠️ 主持人已重置你的背號報到狀態');
         return;
@@ -615,7 +624,38 @@ export async function publishAuthoritativeDeal(assignments, totalPlayers) {
   return stamp;
 }
 
+/** 候陣玩家（V1.3.1）的在場宣告：只報背號與名字，不帶職業／血量。 */
+function publishWaitingPlayerPresence() {
+  const w = appState.waitingSeat;
+  if (!w) return;
+  const docPayload = {
+    seatCode: w.seatCode,
+    seatNum: w.seatNum,
+    name: w.name,
+    waiting: true,
+    lastSeen: Date.now()
+  };
+  appState.remotePlayers[w.seatCode] = {
+    ...(appState.remotePlayers[w.seatCode] || {}),
+    ...docPayload
+  };
+  updateRoomStatusBanner();
+
+  if (localChannel) {
+    localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode: w.seatCode, payload: docPayload });
+  }
+  if (client) {
+    client.publish(getRoomTopics().playerPrefix + w.seatCode, JSON.stringify(docPayload), { retain: true });
+  }
+}
+
 export function schedulePlayerStateSync(immediate = false) {
+  // 候陣營地（V1.3.1）：還沒領到身分的玩家也要讓主持人看得到「已報到」。
+  // 送一份不帶職業／血量的輕量檔，遠端座位表只會顯示名字。
+  if (!appState.player && appState.waitingSeat) {
+    publishWaitingPlayerPresence();
+    return;
+  }
   if (!appState.player) return;
   if (playerSyncDebounceTimer) clearTimeout(playerSyncDebounceTimer);
   const execute = () => {
@@ -679,7 +719,12 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
 
   if (cmdType === 'RESET') {
     delete appState.remotePlayers[seatCode];
-    if (appState.player && appState.player.seatCode === seatCode) appState.player = null;
+    if (appState.player && appState.player.seatCode === seatCode) {
+      appState.player = null;
+      appState.waitingSeat = null;
+    } else if (appState.waitingSeat && appState.waitingSeat.seatCode === seatCode) {
+      appState.waitingSeat = null;
+    }
     if (localChannel) localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
     if (client) {
       // MQTT 沒有「刪除 retained」的語意可以跨裝置保證清除（空訊息即是清除），

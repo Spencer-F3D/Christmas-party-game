@@ -111,6 +111,8 @@ export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0)
 
   populateSeatDropdown();
   syncPlayerRoleWithAssignment();
+  // 候陣營地（V1.3.1）：權威牌可能就是此刻抵達的，試著把候陣玩家轉入遊戲。
+  tryLeaveWaitingCamp();
 }
 
 /** 依職業給出初始行囊（含方士的陣眼核心）。 */
@@ -168,6 +170,62 @@ function syncPlayerRoleWithAssignment() {
   schedulePlayerStateSync(true);
 }
 
+// ── 候陣營地（V1.3.1）──────────────────────────────────────────
+
+/**
+ * 主持人未發牌時的報到中繼：登記這名玩家到座位表（全場看得到「已報到」），
+ * 但不發身分。玩家停在 waitingView；權威牌一到由 tryLeaveWaitingCamp() 轉入遊戲。
+ */
+function enterWaitingCamp(seatCodeOverride) {
+  const seatCode = seatCodeOverride || document.getElementById('lobbySeatSelect')?.value || 'PLAYER_01';
+  const rawName = (document.getElementById('lobbyNameInput')?.value || '').trim();
+  const seatNum = seatCode.split('_')[1];
+  const playerName = rawName || `崑崙行者#${seatNum}`;
+
+  // 先斷掉舊身分：候陣狀態下 player 必須是 null，否則 syncPlayerRoleWithAssignment
+  // 會在權威牌抵達時對一個「沒有正式報到過」的殘影做職業替換。
+  if (appState.player && appState.player.seatCode !== seatCode) {
+    appState.player = null;
+  }
+  appState.waitingSeat = { seatCode, seatNum, name: playerName };
+
+  const tag = document.getElementById('waitingRoomTag');
+  if (tag) tag.textContent = `房間 ${appState.roomId}`;
+  const line = document.getElementById('waitingSeatLine');
+  if (line) line.textContent = `你已以 #${seatNum} 號（${playerName}）登記報到，身分牌將於主持人發牌後揭曉。`;
+  const status = document.getElementById('waitingDealStatus');
+  if (status) status.innerHTML = '<span>⏳ 等待主持人發牌…</span>';
+
+  // 把「已報到」即時讓主持人看到：遠端座位表認 lastSeen，認不出職業（還沒有牌）。
+  schedulePlayerStateSync(true);
+
+  switchExclusiveView('waitingView');
+  showToast('🏯 已登記報到，進入候陣營地等待主持人發牌');
+}
+
+/** 已在候陣營地的玩家，每當房間狀態更新時檢查是否該轉入遊戲。 */
+export function tryLeaveWaitingCamp() {
+  const w = appState.waitingSeat;
+  if (!w || appState.activeView !== 'waitingView') return;
+  if (!isDealAuthoritative()) return;
+  // 權威牌已抵達：清掉候陣標記，直接從原報到入口正式領牌進場。
+  appState.waitingSeat = null;
+  const seatSel = document.getElementById('lobbySeatSelect');
+  if (seatSel) seatSel.value = w.seatCode;
+  const nameInput = document.getElementById('lobbyNameInput');
+  if (nameInput) nameInput.value = w.name;
+  checkinPlayer(w.seatCode);
+}
+
+/** 候陣營地頁的即時狀態小字（發牌後自動轉場，這裡只負責未轉場前的提示）。 */
+export function renderWaitingCampStatus() {
+  const status = document.getElementById('waitingDealStatus');
+  if (!status || appState.activeView !== 'waitingView') return;
+  if (appState.waitingSeat && isDealAuthoritative()) {
+    status.innerHTML = '<span>🎴 身分牌已送達，正在轉入遊戲…</span>';
+  }
+}
+
 export function populateSeatDropdown() {
   const sel = document.getElementById('lobbySeatSelect');
   const capTag = document.getElementById('lobbyCapacityTag');
@@ -199,14 +257,17 @@ export function checkinPlayer(seatCodeOverride = null) {
     subscribeToRoom(roomInput);
   }
 
-  // V1.3.0「等待開局」擋門：主持人還沒發牌前，玩家不能先報到。
+  // V1.3.0「等待開局」擋門：主持人還沒發牌前，玩家不能先領身分。
   // 原因：種子牌只是「房號＋配置」推導的備援共識，不是主持人定的權威牌；
   // 玩家提早領牌，等主持人真正發牌後身分會被整份覆蓋，等於白報一輪，
   // 而且座位表會先出現一堆假報到，主持人無法判斷誰真的到了。
+  // V1.3.1 改良：不再把玩家彈回大廳，而是先登記報到（進入 remotePlayers 同步）、
+  // 然後送進「候陣營地」中繼頁。權威牌一到（isDealAuthoritative 翻正），
+  // 由 enterGameFromWaiting() 自動轉入主遊戲畫面並正式領牌。
   // 豁免：管理員（主持人配置／單人測試走 launchSoloTestFromAdmin，本就繞開）、
   //       以及純離線單機局（isDealAuthoritative 對離線一律放行）。
   if (!appState.isAdmin && !isDealAuthoritative()) {
-    showToast('⏳ 主持人尚未發牌，請先等待開局！畫面上方會顯示房間狀態。');
+    enterWaitingCamp(seatCodeOverride);
     return;
   }
 

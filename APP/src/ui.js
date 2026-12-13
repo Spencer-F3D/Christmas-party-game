@@ -15,7 +15,7 @@ export function showToast(msg) {
 }
 
 export function switchExclusiveView(viewId) {
-  const allViews = ['lobbyView', 'gameView', 'printPlayerQrView', 'printSiteQrView'];
+  const allViews = ['lobbyView', 'waitingView', 'gameView', 'printPlayerQrView', 'printSiteQrView'];
   allViews.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('is-hidden', id !== viewId);

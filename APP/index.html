@@ -23,7 +23,7 @@
         <span class="sync-dot"></span>
         <span id="syncModeText">連線初始化...</span>
       </span>
-      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.2.0</span>
+      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.3.1</span>
     </div>
     <div style="display:flex; gap:6px; align-items:center;">
       <button type="button" class="btn btn-dark btn-sm" data-action="open-admin-auth">⚙️ 管理員總控台</button>
@@ -83,6 +83,30 @@
           📷 掃描背號 QR Code 快速報到
         </button>
       </div>
+    </div>
+  </main>
+
+  <!-- ==================== 視界一點五：候陣營地 (#waitingView) ====================
+       V1.3.1：主持人未發牌時，玩家報到不再被彈回大廳白等，
+       改進入這個中繼頁。發牌完成（權威牌抵達）後自動轉入主遊戲畫面。 -->
+  <main id="waitingView" class="container is-hidden">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">🏯 候陣營地</h2>
+        <span id="waitingRoomTag" style="font-size:0.75rem; color:var(--gold-light); font-weight:700;">房間 KL2026</span>
+      </div>
+      <p id="waitingSeatLine" style="font-size:0.92rem; margin-bottom:10px;">
+        你已報到，身分牌將於主持人發牌後揭曉。
+      </p>
+      <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:12px;">
+        主持人尚未發牌。發牌完成後這一頁會<strong style="color:var(--gold-light);">自動轉入你的天命身分卡</strong>，請留在這裡稍候，不必重新報到。
+      </p>
+      <div id="waitingDealStatus" class="room-status-pill">
+        <span>⏳ 等待主持人發牌…</span>
+      </div>
+      <button type="button" class="btn btn-dark btn-block btn-sm" data-action="back-to-lobby" style="margin-top:14px;">
+        ↩️ 返回報到大廳
+      </button>
     </div>
   </main>
 
