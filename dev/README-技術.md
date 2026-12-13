@@ -21,7 +21,7 @@ python dev/tools/check_all.py                    # 改任何東西之前先確�
 python -m http.server 8080 --directory APP      # 任何靜態伺服器都行，不能雙擊 index.html
 ```
 
-開 <http://127.0.0.1:8080/> → 右上角 **⚙️ 管理員總控台**（密碼 `isvbadmin`）→ `solo` 分頁「單人測試」可免跑場地看完整介面。
+開 <http://127.0.0.1:8080/> → 右上角 **⚙️ 管理員總控台**（輸入管理員密碼，見 `APP/src/secrets.js` 或用根目錄 `①換密碼.bat` 查看）→ `solo` 分頁「單人測試」可免跑場地看完整介面。
 
 **三個最常踩的坑**：`file://` 開不起來（ES module 限制）、手機沒 HTTPS 就沒鏡頭、每場要用**不同房間局號**（見 §2.5）。
 **第四個（V1.2.0 實測踩到的）**：`http.server` 少了 `--directory APP` 會把 repo 根目錄當網站根，首頁變 `Directory listing`。
@@ -45,7 +45,7 @@ python -m http.server 8080 --directory APP      # 任何靜態伺服器都行，
 | **忠良陣營** | 皇帝、玄甲軍、太醫、欽天監、百草先生、影衛、民兵 | 集滿 **四象殘碑** 4 個秘數 ＋ 取得 **崑崙陣眼核心**（方士身上）→ 掃 `KUNLUN_ALTAR` 陣眼站，輸入六位五行真言破陣 |
 | **邪教陣營** | 方士 ☯️、刺客、千機魔匠、五毒教主、夜鶯、隱狼 | 在破陣前 **擊殺皇帝** |
 
-破陣真言固定為 **`168415`**（在 `src/data.js` 內，見 §7 安全性）。
+破陣真言在 `APP/src/secrets.js`（`ALTAR_MANTRA`），可用根目錄 `①換密碼.bat` 查看／更換。
 
 ### 2.2 14 個職業（V1.2.0 起改以三圍＋冷卻結算）
 
@@ -109,7 +109,7 @@ python -m http.server 8080 --directory APP      # 任何靜態伺服器都行，
 互鬥   玩家用技能面板指定背號施展職業技能（真的扣血／上狀態／進冷卻），
       或由管理員總控台下達攻擊／交易指令
 血月   主持人可隨時開啟「血月降臨」，全場進入決戰氛圍（異獸風險升高）
-破陣   忠良陣營湊齊 4 秘數 + 陣眼核心 → 掃 KUNLUN_ALTAR → 輸入 168415 → 忠良勝
+破陣   忠良陣營湊齊 4 秘數 + 陣眼核心 → 掃 KUNLUN_ALTAR → 輸入破陣真言 → 忠良勝
       或邪教在過程中殺掉皇帝 → 邪教勝
 ```
 
@@ -209,7 +209,7 @@ python -m http.server 8080 --directory APP   # 直接把 APP/ 當網站根目錄
 
 右上角 **⚙️ 管理員總控台**。
 
-- **密碼：`isvbadmin`**
+- **密碼：見 `APP/src/secrets.js` 的 `ADMIN_PASSWORD`（用根目錄 `①換密碼.bat` 可查看／更換）**
 - 四個分頁：`roles`（職業配置）／`monitor`（玩家監控）／`solo`（單人測試）／`tools`（工具列）
 
 工具列能做：
@@ -325,7 +325,7 @@ node dev/tools/check-imports.mjs       # import / export 對不對得上
 這些是**現狀事實**，不是待辦事項的猜測：
 
 1. **管理員密碼與破陣真言寫在前端程式碼裡**
-   `src/main.js` 的 `isvbadmin`、`src/game.js` 的 `168415`（另有測試解鎖碼 `cheatscan`）。任何玩家都可以用 DevTools 看到。
+   單一來源是 `APP/src/secrets.js`（三個常數：管理員密碼、快捷掃碼解鎖碼、破陣真言）。任何玩家都可以用 DevTools 看到。
    → 對派對遊戲而言可接受（防君子不防小人）；若要辦正式比賽，需改成後端驗證。
 
 2. **使用公開 MQTT 測試代理，沒有隱私保證**

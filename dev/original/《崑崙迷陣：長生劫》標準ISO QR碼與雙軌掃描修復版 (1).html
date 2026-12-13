@@ -2284,7 +2284,7 @@
 
     function verifyAltarMantra() {
       const code = (document.getElementById('altarMantraInput')?.value || '').trim();
-      if (code === '168415') {
+      if (code === '000000') {
         pushLog('🎉 6 位五行真言應驗！八門長生陣徹底瓦解，忠良陣營獲得最終勝利！');
         openModal('🏆 長生陣破・天地清明！', `
           <p style="font-size:0.95rem; color:var(--gold-light); font-weight:700;">
@@ -3386,7 +3386,7 @@
           handleScannedCode(target.dataset.code, target.dataset.scanMode || 'game');
         } else if (action === 'unlock-cheat-scan') {
           const pwd = (document.getElementById('cheatScanPwdInput')?.value || '').trim();
-          if (pwd === 'cheatscan') {
+          if (pwd === '__REDACTED__') {
             appState.cheatScanUnlocked = true;
             openScannerModal(target.dataset.scanMode || 'game');
             showToast('⚡ 快捷掃碼已解鎖');
@@ -3549,7 +3549,7 @@
           openAdminAuthModal();
         } else if (action === 'verify-admin-pwd') {
           const pwd = (document.getElementById('adminPwdInput')?.value || '').trim();
-          if (pwd === 'isvbadmin') {
+          if (pwd === '__REDACTED__') {
             appState.isAdmin = true;
             openAdminConsoleModal('roles');
             showToast('⚙️ 已進入主持人管理員總控台');

@@ -2795,7 +2795,7 @@
     });
     window.uiUnlockCheatScan = safeRun(() => {
       const pwd = (document.getElementById('cheatPwdInput')?.value || '').trim();
-      if (pwd === 'cheatscan') {
+      if (pwd === '__REDACTED__') {
         const box = document.getElementById('cheatButtonsBox');
         box.style.display = 'block';
         box.innerHTML = `
@@ -3033,7 +3033,7 @@
     window.uiOpenAltarModal = safeRun(() => openAltarModal());
     window.uiSubmitAltarMantra = safeRun(async () => {
       const val = (document.getElementById('altarMantraInput')?.value || '').trim();
-      if (val === '168415') {
+      if (val === '000000') {
         pushLog('🎊 六位五行真言完全吻合！八門長生陣眼轟然破除，忠臣陣營大獲全勝！');
         openModal('🏆 長生劫破陣大捷！', '<p style="font-size:1.05rem; color:var(--gold-light); font-weight:800;">六位五行真言共鳴成功！崑崙八門迷陣已破，忠臣陣營迎來最終勝利！</p>');
       } else {
@@ -3054,7 +3054,7 @@
     });
     window.uiVerifyAdminPwd = safeRun(() => {
       const pwd = (document.getElementById('adminPwdInput')?.value || '').trim();
-      if (pwd === 'isvbadmin') {
+      if (pwd === '__REDACTED__') {
         appState.adminReturnView = document.getElementById('gameView').classList.contains('active')
           ? 'gameView'
           : (document.getElementById('waitingView').classList.contains('active') ? 'waitingView' : 'lobbyView');
