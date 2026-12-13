@@ -75,18 +75,18 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 
 ### 🧰 一鍵工具（repo 根目錄）
 
-**給非技術使用者（推薦，雙擊即可）：**
+**給非技術使用者（推薦，雙擊即可，不需安裝 Python 或任何東西）：**
 
 | 檔案 | 用途 |
 | --- | --- |
-| `①換密碼.bat` | 雙擊彈出圖形視窗：三格輸入框填新密碼（或按「🎲 全部產生隨機密碼」），按「💾 儲存並上線網站」一次搞定（自動改檔 + 部署上線） |
-| `②上線網站.bat` | 雙擊把目前內容部署上線（等同 `deploy.sh`，輸入說明後 Enter 即可） |
+| `①換密碼.bat` | 雙擊彈出圖形視窗：三格輸入框填新密碼（或按「🎲 全部產生隨機密碼」），按「💾 儲存並上線網站」一次搞定（自動改檔 + 上線） |
+| `②上線網站.bat` | 雙擊把目前內容部署上線（輸入說明後 Enter 即可） |
 
 **給技術使用者：**
 
 | 腳本 | 用途 | 用法 |
 | --- | --- | --- |
-| `password_gui.py` | `①換密碼.bat` 背後的 Tkinter 圖形介面 | `python password_gui.py` |
+| `password_gui.ps1` | `①換密碼.bat` 背後的 WPF 圖形介面（Windows 內建 PowerShell，零依賴） | `powershell -File password_gui.ps1` |
 | `change_passwords.py` | 一鍵更換全部密碼：管理員密碼、快捷掃碼解鎖碼、破陣真言 | `python change_passwords.py`（互動）／`--random`（全隨機）／`--show`（只看）／`--admin X --scan Y --mantra Z`（直接指定） |
 | `deploy.sh` | 一鍵部署上線：本地檢查 → commit → push → 等部署 → 驗證線上版 | `./deploy.sh "訊息"`／`--tag V1.3.0`（發新版順便打 tag）／`--skip-checks`（跳過檢查） |
 
