@@ -2,6 +2,31 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.3.3] — 2026-12-13
+
+**暢掃無礙版。** 手機按「開啟相機」彈「⚠️ 操作發生異常，請重試」。
+
+### 修正
+
+- **`APP/src/main.js`** — 主互動分發器的 `open-scanner` 分支呼叫 `openScannerModal()`，
+  但該識別字從未 import（`main.js:13` 只 import 了 `startCameraScanner`／`toggleCameraTorch`／`handleScannedCode`）。
+  按鈕一按即拋 `ReferenceError`，被外層 catch 吞成「操作發生異常」。補進 import 後恢復。
+  管理員總控台的掃碼入口不受影響（`admin.js` 自行 import 過），所以此 bug 只在
+  手機／玩家端報到與遊戲掃碼按鈕上發作。
+- **`APP/src/scanner.js` — `startCameraScanner()` 加 8 秒逾時**：`getUserMedia` 在權限彈窗
+  被系統吞掉、相機被其他 App 佔用、iOS 設定拒絕等情境下可能永不 resolve，畫面卡在
+  「正在啟動後置鏡頭...」。逾時後轉入既有 fallback，狀態條顯示「相機啟動逾時（權限未回應
+  或相機被占用）」並引導改用「📸 拍照／選取相片掃碼」或手動輸入。
+- `dev/tools/check-imports.mjs` 盲點備忘：該工具只驗「import 的名字有對應 export」，
+  不驗「使用的名字有被 import」——本 bug 正是後者。日後檢查別只依賴它。
+
+### 驗證
+
+- `python dev/tools/check_all.py` 全綠；`node dev/tools/check-imports.mjs` OK。
+- 本機 `http.server` 實測：點 `open-scanner` 按鈕 → modal 內容正常渲染（modalBody 1895 字元）、
+  `<video>` 元素存在、狀態條進入「正在啟動後置鏡頭...」；逾時路徑於自動化瀏覽器（權限被吞）
+  實測 8 秒後轉 fallback 訊息。
+
 ## [V1.3.2] — 2026-12-13
 
 **隔離頻道版。** 現場實測發現全場玩家「連顯露真身後都是民兵」。逐鏈重現後確認身分鏈路本身無 bug；唯一成立成因是**配額表（roleCounts）被歸零**：發牌照表洗牌，表全 0 就人人無牌，報到時全部 fallback 成民兵（`game.js` 的 `|| 'ROLE_MILITIA'`）。歸零途徑是仍開著的舊版分頁持續把上一場的房間狀態 push 回同一組 MQTT 主題。本版不改玩法，只把新舊版隔離開。

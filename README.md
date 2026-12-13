@@ -316,6 +316,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.3.2**（隔離頻道版）· 2026-12-13
-通訊頻道升級為 `kunlun-maze/v2`，與舊版頁面完全隔離：未關閉的舊分頁不再污染新局配額表
-（成因見 dev/CHANGELOG.md V1.3.2）。歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
+**V1.3.3**（暢掃無礙版）· 2026-12-13
+修復手機「開啟相機」報「操作發生異常」（main.js 缺 `openScannerModal` import）；
+開相機加 8 秒逾時保護。歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
