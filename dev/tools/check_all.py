@@ -24,6 +24,7 @@ STEPS = [
     ("module identifiers", [sys.executable, str(TOOLS / "check_modules.py")]),
     ("DOM id wiring", [sys.executable, str(TOOLS / "check_dom_ids.py")]),
     ("version consistency", [sys.executable, str(TOOLS / "check_version.py")]),
+    ("action list vs dispatch", [sys.executable, str(TOOLS / "check_actions.py")]),
     ("QR codes (independent decoder)",
      [sys.executable, str(TOOLS / "verify_qr.py"), str(APP), str(REPO / "build" / "qrpng")]),
 ]

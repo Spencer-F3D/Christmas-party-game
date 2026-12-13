@@ -4,7 +4,7 @@ import { showToast, openModal, closeModal } from './ui.js';
 import { decodeByteModeFromMatrix, getTokenPatterns } from './qr.js';
 import { checkinPlayer, handleExploreSite, openMerchantModal,
          openPuzzleChallengeModal, openAltarBreakModal,
-         triggerSiteTrapIfArmed, plantTrapAtSite, openBeastHuntModal } from './game.js';
+         triggerSiteTrapIfArmed, openBeastHuntModal } from './game.js';
 
 // 雙軌掃描：原生 BarcodeDetector 優先，否則走純 JS 尋像框透視解碼。
 

@@ -1,5 +1,6 @@
+import { HANDLED_ACTIONS } from './actions.js';
 import { appState } from './state.js';
-import { ROLES, SITE_STATIONS, ROLE_ORDER, ROLE_PRESETS, MILITIA_TALENTS,
+import { ROLES, SITE_STATIONS, ROLE_ORDER, MILITIA_TALENTS,
          MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { renderQrSvg } from './qr.js';
@@ -255,20 +256,8 @@ export function openAdminConsoleModal(tabOverride = null) {
 
 export function runUiSelfCheck() {
   const allActionEls = Array.from(document.querySelectorAll('[data-action]'));
-  const handledActions = new Set([
-    'backdrop-close', 'close-modal', 'toggle-guide', 'sync-room-code', 'checkin-submit',
-    'back-to-lobby', 'toggle-disguise', 'open-scanner', 'switch-camera-lens',
-    'toggle-camera-torch', 'submit-manual-scan', 'simulate-scan', 'unlock-cheat-scan',
-    'inspect-equip', 'inspect-bag-item', 'unequip-slot', 'equip-item', 'use-item',
-    'buy-shop-item', 'sell-bag-item', 'submit-puzzle-answer', 'submit-altar-mantra',
-    'open-craft-modal', 'craft-potion', 'use-skill-on-target', 'gift-gold-target',
-    'open-admin-auth', 'verify-admin-pwd', 'switch-admin-tab', 'adjust-role-count',
-    'apply-role-preset', 'randomize-and-broadcast', 'set-monitor-filter', 'refresh-monitor',
-    'admin-player-cmd', 'launch-solo-test', 'broadcast-announcement',
-    'open-print-player-qr', 'render-player-qr-page', 'open-print-site-qr',
-    'trigger-window-print', 'exit-print-view', 'toggle-blood-moon', 'run-ui-self-check',
-    'verify-qr-roundtrip'
-  ]);
+  // 清單不在此處手抄：單一來源是 src/actions.js，由 check_actions.py 對照 main.js 驗證。
+  const handledActions = new Set(HANDLED_ACTIONS);
 
   const unmapped = [];
   allActionEls.forEach(el => {

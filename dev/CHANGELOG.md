@@ -2,6 +2,25 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.2.1] — 2026-12-13
+
+**自檢誤報修復版。** 管理員總控台的全介面自檢會把【討伐異獸】按鈕誤報成「未綁定」，但那顆按鈕實際上運作正常。根因是「app 到底處理了哪些 `data-action`」這份清單被手抄在 `admin.js` 裡，而 V1.2.0 新增討伐異獸等按鈕時只改了 `main.js` 的派發鏈，忘了同步抄寫的那份。
+
+### 修復：清單不再手抄
+
+- **`APP/src/actions.js`（新增）** — `HANDLED_ACTIONS` 單一來源（53 項，排序後 `Object.freeze`）。`admin.js` 的 `runUiSelfCheck()` 改為 import 這份清單，不再自備一份會漂移的副本。
+- **`dev/tools/check_actions.py`（新增）** — 從 `main.js` 的 `action === '...'` 分支正則抽出實際派發的動作集合（外加背景點擊關閉的 `backdrop-close`），與 `actions.js` 逐項比對。任何一邊改了另一邊沒跟上，`check_all.py` 直接 FAILED，並列出精確的缺失／多餘名稱。
+- **`dev/tools/check_all.py`** — 步驟從五項變六項，新增「action list vs dispatch」一關。
+
+### 順手清理
+
+- 移除 V1.2.0 合併時留下的三個未使用 import（`check-imports.mjs` 標記的改名殘骸）：`admin.js` 的 `ROLE_PRESETS`、`game.js` 的 `pushRoomStateToSync`、`scanner.js` 的 `plantTrapAtSite`。真正的使用處都在 `main.js`。
+
+### 驗證
+
+- `python dev/tools/check_all.py` 全綠（六項，含新的 action 對照：「53 個 action 與 main.js 派發鏈完全一致」）；`node dev/tools/check-imports.mjs` 無未使用 import。
+- 瀏覽器實測（本機 `http.server`）：報到（`PLAYER_01` 防窺易容）→ 總控台登入 → 四分頁切換 → 全介面自檢「35 個按鈕 / 53 項處理器 / **0 個未綁定**」（誤報消失）→ QR 往返驗證通過 → 討伐異獸完整流程（彈窗 → 低階討伐成功 +22 G、掉靈草 ×2 → 戰報正確）。全程 console error 為 0。
+
 ## [V1.2.0] — 2026-12-13
 
 **A＋B 玩法合併版。** 這個專案原本有兩份平行實作：A 版（標準 ISO QR 碼與雙軌掃描修復版）骨架完整、同步可靠但戰鬥很淺；B 版（40 人實境互動網頁遊戲）玩法豐富但同步與 QR 是半成品。這個版本把 B 版的玩法整併進 A 版的骨架，並把「人數」從寫死 40 人改成 6～40 人彈性配置。

@@ -6,7 +6,7 @@ import {
 import { showToast, openModal, switchExclusiveView } from './ui.js';
 import {
   subscribeToRoom, schedulePlayerStateSync, publishAuthoritativeDeal,
-  pushRoomStateToSync, pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat
+  pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat
 } from './sync.js';
 import { dealSeats, militiaTalentFor } from './seeded.js';
 

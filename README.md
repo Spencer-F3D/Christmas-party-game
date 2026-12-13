@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.2.0
+# 《崑崙迷陣：長生劫》V1.2.1
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -82,6 +82,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 │   ├── assets/favicon.svg
 │   └── src/                    ES modules，瀏覽器原生載入，無需打包
 │       ├── main.js             入口：initApp + 全域事件委派 + __KL 除錯入口
+│       ├── actions.js          data-action 清單單一來源（派發鏈 ↔ 自檢共用）
 │       ├── state.js            appState 單一狀態物件
 │       ├── data.js             ★ 職業／站點／考題／商店／異獸／合法 QR 令牌
 │       ├── game.js             ★ 報到、發牌、主畫面、戰鬥、探索、解謎、煉藥、破陣
@@ -107,6 +108,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
         ├── check-imports.mjs   import 的具名符號是否真有 export
         ├── check_modules.py    找出「用了但沒宣告」的識別字
         ├── check_dom_ids.py    JS 引用但 index.html 不存在的 id
+        ├── check_actions.py    actions.js 清單是否與 main.js 派發鏈一致
         ├── check_version.py    三處版本號是否一致
         ├── verify_qr.py        用 OpenCV（外部解碼器）驗證每個 QR 令牌
         └── build_src.py        一次性：從原始單檔切出 src/
@@ -177,7 +179,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 ### 改之前先跑檢查（必做）
 
 ```bash
-python dev/tools/check_all.py        # 六項全綠才算數
+python dev/tools/check_all.py        # 七項全綠才算數
 node dev/tools/check-imports.mjs     # 具名 import / export 對不對得上
 ```
 
@@ -186,6 +188,7 @@ node dev/tools/check-imports.mjs     # 具名 import / export 對不對得上
 | `check_syntax.py` | 檔案能不能被解析。**最容易被忽略** —— 語法錯的檔案不會執行，但那些跑正則的檢查器照樣會過，瀏覽器只給你一句沒有行號的 `SyntaxError` 和一片白屏 |
 | `check_modules.py` | 被賦值但從未宣告的名字（`ReferenceError` 類），只有點下特定按鈕才會炸 |
 | `check_dom_ids.py` | JS 引用但 `index.html` 沒有的 `id`，`getElementById` 只回 `null`，功能靜默失效 |
+| `check_actions.py` | `src/actions.js` 的清單與 `main.js` 的實際派發分支是否一致 —— 清單手抄會漂移，自檢就會誤報（V1.2.1 的教訓） |
 | `check_version.py` | `version.js` / `package.json` / `CHANGELOG.md` 三處版本號是否一致 |
 | `verify_qr.py` | 每個 QR 令牌能否被 **OpenCV 這個外部解碼器**讀出 |
 | `check-imports.mjs` | 具名 import 是否真有對應 export（改名殘骸會讓整頁白屏） |
@@ -286,5 +289,5 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.2.0**（A＋B 玩法合併版）· 2026-12-13
+**V1.2.1**（自檢誤報修復版）· 2026-12-13
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
