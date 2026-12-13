@@ -1,8 +1,8 @@
 // 版本號單一來源。發版時只需改這裡 + package.json + CHANGELOG.md。
 // 規則：V主.次.修 —— 主 = 玩法不相容的改版；次 = 新增功能；修 = 修錯。
 
-export const APP_VERSION = 'V1.2.1';
-export const APP_VERSION_NAME = '自檢誤報修復版';
+export const APP_VERSION = 'V1.3.0';
+export const APP_VERSION_NAME = '等待開局版';
 export const APP_VERSION_DATE = '2026-12-13';
 
 export const APP_VERSION_NOTE =

@@ -7,7 +7,8 @@ import {
 import { showToast, openModal, switchExclusiveView } from './ui.js';
 import {
   subscribeToRoom, schedulePlayerStateSync, publishAuthoritativeDeal,
-  pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat
+  pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat,
+  isDealAuthoritative
 } from './sync.js';
 import { dealSeats, militiaTalentFor } from './seeded.js';
 
@@ -196,6 +197,17 @@ export function checkinPlayer(seatCodeOverride = null) {
   const roomInput = (document.getElementById('lobbyRoomInput')?.value || 'KL2026').trim().toUpperCase();
   if (roomInput && roomInput !== appState.roomId) {
     subscribeToRoom(roomInput);
+  }
+
+  // V1.3.0「等待開局」擋門：主持人還沒發牌前，玩家不能先報到。
+  // 原因：種子牌只是「房號＋配置」推導的備援共識，不是主持人定的權威牌；
+  // 玩家提早領牌，等主持人真正發牌後身分會被整份覆蓋，等於白報一輪，
+  // 而且座位表會先出現一堆假報到，主持人無法判斷誰真的到了。
+  // 豁免：管理員（主持人配置／單人測試走 launchSoloTestFromAdmin，本就繞開）、
+  //       以及純離線單機局（isDealAuthoritative 對離線一律放行）。
+  if (!appState.isAdmin && !isDealAuthoritative()) {
+    showToast('⏳ 主持人尚未發牌，請先等待開局！畫面上方會顯示房間狀態。');
+    return;
   }
 
   const seatCode = seatCodeOverride || document.getElementById('lobbySeatSelect')?.value || 'PLAYER_01';

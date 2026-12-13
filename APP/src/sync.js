@@ -61,6 +61,26 @@ export function getAppId() {
   return 'mqtt';
 }
 
+/**
+ * V1.3.0「等待開局」判定：本場是否已經出現權威牌。
+ *
+ * 三種來源都算「已開局」：
+ *   1. 本機發過牌（appState.dealStamp > 0，主持人按過發牌）
+ *   2. 線上收到過帶戳記的房間文件（bestDealStamp > 0）
+ *   3. 房間文件確認存在且帶著已發牌戳記（applyRoomDocData 已消化）
+ *
+ * 純離線單機局（broker 全斷、從未收到任何房間文件）不算——那種局面
+ * 種子牌就是唯一共識，擋門只會把玩家鎖在大廳。
+ */
+export function isDealAuthoritative() {
+  if (appState.dealStamp > 0 || bestDealStamp > 0) return true;
+  // 房間文件在線上存在：applyRoomDocData 已檢查過戳記，roomExistsRemote
+  // 且 bestDealStamp === 0 就是「房間開了但還沒發牌」的中間狀態 → 未開局。
+  if (appState.syncMode === 'mqtt' && appState.roomExistsRemote) return false;
+  // 離線或狀態未知：放行（單機測試、本機多視窗、代理暫時連不上）。
+  return true;
+}
+
 export function getRoomTopics(roomCode = currentRoom) {
   const r = String(roomCode || '').toUpperCase();
   return {
@@ -373,13 +393,17 @@ export function updateRoomStatusBanner() {
   if (dealt) {
     roomTag = '（已開局）';
   } else if (appState.roomExistsRemote) {
-    roomTag = '（等待發牌）';
+    roomTag = '（等待主持人發牌）';
   } else {
     roomTag = '（自由入陣中）';
   }
+  const waitHint = (!dealt && !appState.isAdmin)
+    ? `<span style="font-size:0.72rem;color:#fbbf24;">⏳ 主持人發牌後才能報到入座</span>`
+    : '';
   box.innerHTML = `
     <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
     <span>已報到：<strong style="color:#86efac;">${checkedCount} / ${cap}</strong> 人</span>
+    ${waitHint}
   `;
 }
 
