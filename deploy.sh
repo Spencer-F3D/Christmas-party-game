@@ -66,10 +66,12 @@ fi
 VERSION=$(grep -oP "APP_VERSION = '\K[^']+" "$VERSION_FILE" || echo "未知")
 echo ""
 echo -e "  ${B}目前版本：${N}${VERSION}"
-[[ -n "$TAG" ]] && echo -e "  ${B}將打標籤：${N}${TAG}"
+if [[ -n "$TAG" ]]; then echo -e "  ${B}將打標籤：${N}${TAG}"; fi
 echo ""
 if [[ -z "$MSG" ]]; then
-  read -rp "commit 訊息（Enter = 部署 ${VERSION}）: " MSG
+  if [[ -t 0 ]]; then
+    read -rp "commit 訊息（Enter = 部署 ${VERSION}）: " MSG
+  fi
   MSG="${MSG:-部署 ${VERSION}}"
 fi
 

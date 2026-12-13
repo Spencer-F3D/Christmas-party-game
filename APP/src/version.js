@@ -8,3 +8,6 @@ export const APP_VERSION_DATE = '2026-12-13';
 export const APP_VERSION_NOTE =
   '修掉管理員自檢誤報「討伐異獸」未綁定的問題：data-action 清單改為 src/actions.js 單一來源，' +
   '新增 check_actions.py 對照 main.js 派發鏈，一邊改了另一邊沒跟上會直接讓檢查失敗。';
+// 部署測試戳記 1797146252
+// 部署測試戳記 1797146262
+// 部署測試戳記 1797146268
