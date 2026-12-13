@@ -1,6 +1,6 @@
 {
   "name": "kunlun-maze-changshengjie",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "private": true,
   "type": "module",
   "description": "《崑崙迷陣：長生劫》6～40 人實境互動網頁遊戲（純靜態、零建置、MQTT 權威發牌、14 職業完整戰鬥）",

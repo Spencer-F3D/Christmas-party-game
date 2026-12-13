@@ -316,6 +316,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.3.3**（暢掃無礙版）· 2026-12-13
-修復手機「開啟相機」報「操作發生異常」（main.js 缺 `openScannerModal` import）；
-開相機加 8 秒逾時保護。歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
+**V1.3.4**（任意人數版）· 2026-12-13
+總控台新增「自訂人數」快捷欄：6～40 任意人數一鍵配置，特殊職業數量不變、民兵自動增減。
+歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

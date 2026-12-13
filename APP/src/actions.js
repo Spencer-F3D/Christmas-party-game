@@ -10,6 +10,7 @@
 export const HANDLED_ACTIONS = Object.freeze([
   'adjust-role-count',
   'admin-player-cmd',
+  'apply-custom-count',
   'apply-role-preset',
   'back-to-lobby',
   'backdrop-close',

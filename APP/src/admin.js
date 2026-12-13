@@ -92,6 +92,15 @@ export function openAdminConsoleModal(tabOverride = null) {
         <button type="button" class="btn btn-evil btn-xs" data-action="apply-role-preset" data-preset="0">全部歸零</button>
       </div>
 
+      <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px; padding:8px; border:1px dashed var(--border-gold); border-radius:8px;">
+        <span style="font-size:0.8rem; color:var(--gold-light); font-weight:700; white-space:nowrap;">🎯 自訂人數</span>
+        <input type="number" id="customPlayerCountInput" min="${MIN_PLAYERS}" max="${MAX_PLAYERS}"
+               placeholder="${MIN_PLAYERS}~${MAX_PLAYERS}"
+               style="width:74px; padding:6px 8px; text-align:center; font-weight:800;" />
+        <button type="button" class="btn btn-gold btn-xs" data-action="apply-custom-count" style="white-space:nowrap;">套用</button>
+        <span style="font-size:0.72rem; color:var(--text-muted);">任意人數（${MIN_PLAYERS}～${MAX_PLAYERS}），自動把民兵增減到指定總數</span>
+      </div>
+
       <div style="max-height:220px; overflow-y:auto; padding-right:2px; margin-bottom:10px;">
         ${stepperRows}
       </div>

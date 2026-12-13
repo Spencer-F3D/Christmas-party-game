@@ -331,6 +331,34 @@ document.addEventListener('click', (e) => {
       const curr = appState.roleCounts[rId] || 0;
       appState.roleCounts[rId] = Math.max(0, Math.min(MAX_PLAYERS, curr + delta));
       openAdminConsoleModal('roles');
+    } else if (action === 'apply-custom-count') {
+      // 自訂人數快捷欄：任意 6～40 人都能一鍵配置。
+      // 策略：以最接近的預設檔打底（保留各職業的相對比例），再只增減「民兵」
+      // 補齊差額——特殊職業（皇帝、刺客等）的數量不被打亂，多出或缺少的名額
+      // 全部由民兵吸收。這跟派對上「特殊職業照表、群眾人數浮動」的直覺一致。
+      const target = parseInt(document.getElementById('customPlayerCountInput')?.value, 10);
+      if (!Number.isInteger(target) || target < MIN_PLAYERS || target > MAX_PLAYERS) {
+        showToast(`⚠️ 請輸入 ${MIN_PLAYERS} ～ ${MAX_PLAYERS} 之間的人數`);
+        return;
+      }
+      const nearestPreset = [40, 30, 20, 10, 6].reduce((best, n) =>
+        Math.abs(n - target) < Math.abs(best - target) ? n : best, 20);
+      const base = { ...ROLE_PRESETS[nearestPreset] };
+      const specialTotal = Object.entries(base)
+        .filter(([id]) => id !== 'ROLE_MILITIA')
+        .reduce((a, [, n]) => a + n, 0);
+      const militia = target - specialTotal;
+      if (militia < 0) {
+        showToast(`⚠️ ${target} 人裝不下這麼多特殊職業（特殊職業已佔 ${specialTotal} 人），請改用微調`);
+        return;
+      }
+      base.ROLE_MILITIA = militia;
+      appState.roleCounts = base;
+      appState.totalPlayers = target;
+      applyLocalFallbackDeal();
+      populateSeatDropdown();
+      openAdminConsoleModal('roles');
+      showToast(`已配置 ${target} 人（民兵 ${militia} ＋ 特殊職業 ${specialTotal}）`);
     } else if (action === 'apply-role-preset') {
       const preset = target.dataset.preset;
       if (preset === '0') {
