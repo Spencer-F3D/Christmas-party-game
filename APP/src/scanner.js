@@ -1,9 +1,10 @@
 import { appState } from './state.js';
-import { SITE_STATIONS, VALID_QR_TOKENS } from './data.js';
+import { SITE_STATIONS, VALID_QR_TOKENS, ROLES, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal } from './ui.js';
 import { decodeByteModeFromMatrix, getTokenPatterns } from './qr.js';
 import { checkinPlayer, handleExploreSite, openMerchantModal,
-         openPuzzleChallengeModal, openAltarBreakModal } from './game.js';
+         openPuzzleChallengeModal, openAltarBreakModal,
+         triggerSiteTrapIfArmed, plantTrapAtSite, openBeastHuntModal } from './game.js';
 
 // 雙軌掃描：原生 BarcodeDetector 優先，否則走純 JS 尋像框透視解碼。
 
@@ -437,6 +438,17 @@ export async function startCameraScanner(scanMode = 'game') {
   }
 }
 
+
+/** 依本場人數動態判定合法背號：6～40 人都能玩，不必改程式。 */
+function playerSeatNumber(code) {
+  const m = /^PLAYER_(\d{1,2})$/.exec(code || '');
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  const max = appState.totalPlayers || MAX_PLAYERS;
+  if (!Number.isInteger(n) || n < 1 || n > max) return null;
+  return n;
+}
+
 export function openScannerModal(scanMode = 'game') {
   const cheatHtml = appState.cheatScanUnlocked
     ? `
@@ -509,25 +521,36 @@ export function handleScannedCode(rawCode, scanMode = 'game') {
   }
 
   if (scanMode === 'checkin') {
-    if (/^PLAYER_(0[1-9]|[1-3][0-9]|40)$/.test(code)) {
+    const seatNum = playerSeatNumber(code);
+    if (seatNum) {
       closeModal();
-      checkinPlayer(code);
+      checkinPlayer(`PLAYER_${String(seatNum).padStart(2, '0')}`);
     } else {
-      openModal('⚠️ 報到無效', '<p>報到請掃描有效的玩家背號 QR 碼（<code>PLAYER_01</code> ～ <code>PLAYER_40</code>）。</p>');
+      openModal('⚠️ 報到無效', `<p>報到請掃描本場有效的玩家背號 QR 碼（<code>PLAYER_01</code> ～ <code>PLAYER_${String(appState.totalPlayers || MAX_PLAYERS).padStart(2, '0')}</code>）。</p>`);
     }
     return;
   }
 
+  // 場地站點：先判定是否踩到千機魔匠的陷阱，再走原本的站點流程。
+  const station = SITE_STATIONS.find(st => st.code === code);
+  if (station) {
+    appState.scannedSiteCode = code;
+    triggerSiteTrapIfArmed(code, station.name);
+  }
+
   if (code === 'KUNLUN_EXPLORE') return handleExploreSite();
   if (code === 'KUNLUN_MERCHANT') return openMerchantModal();
+  if (code === 'KUNLUN_BEAST') return openBeastHuntModal();
   if (code === 'KUNLUN_PUZZLE_1') return openPuzzleChallengeModal(1);
   if (code === 'KUNLUN_PUZZLE_2') return openPuzzleChallengeModal(2);
   if (code === 'KUNLUN_PUZZLE_3') return openPuzzleChallengeModal(3);
   if (code === 'KUNLUN_PUZZLE_4') return openPuzzleChallengeModal(4);
   if (code === 'KUNLUN_ALTAR') return openAltarBreakModal();
 
-  if (/^PLAYER_(0[1-9]|[1-3][0-9]|40)$/.test(code)) {
-    const targetNum = code.split('_')[1];
+  const targetNumRaw = playerSeatNumber(code);
+  if (targetNumRaw) {
+    const targetNum = String(targetNumRaw).padStart(2, '0');
+    appState.scannedTargetNum = targetNumRaw;
     const myRole = ROLES[appState.player.roleId];
     openModal(`🎯 鎖定目標：#${targetNum} 號玩家`, `
       <p style="font-size:0.86rem;">你已掃描 <strong>#${targetNum} 號玩家（${code}）</strong>，請選擇互動方式：</p>
@@ -539,6 +562,9 @@ export function handleScannedCode(rawCode, scanMode = 'game') {
           💰 贈與 #${targetNum} 號玩家 20 G 銀兩
         </button>
       </div>
+      <p style="font-size:0.78rem; color:var(--text-muted); margin-top:10px;">
+        已鎖定目標 #${targetNum}，之後在技能面板直接按「施展」即可套用這個背號。
+      </p>
     `);
     return;
   }

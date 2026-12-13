@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b090e" />
-  <meta name="description" content="《崑崙迷陣：長生劫》40 人實境互動網頁遊戲 — 掃碼探索、陣營對抗、四象破陣。" />
+  <meta name="description" content="《崑崙迷陣：長生劫》6～40 人實境互動網頁遊戲 — 掃碼探索、陣營對抗、四象破陣。" />
   <title>《崑崙迷陣：長生劫》40人實境互動網頁遊戲</title>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./assets/css/style.css" />
@@ -23,7 +23,7 @@
         <span class="sync-dot"></span>
         <span id="syncModeText">連線初始化...</span>
       </span>
-      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.0.0</span>
+      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.2.0</span>
     </div>
     <div style="display:flex; gap:6px; align-items:center;">
       <button type="button" class="btn btn-dark btn-sm" data-action="open-admin-auth">⚙️ 管理員總控台</button>
@@ -54,7 +54,7 @@
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">🏮 入陣報到・領取天命背號</h2>
-        <span id="lobbyCapacityTag" style="font-size:0.75rem; color:var(--gold-light); font-weight:700;">本局配置：40 人</span>
+        <span id="lobbyCapacityTag" style="font-size:0.75rem; color:var(--gold-light); font-weight:700;">本局配置：6～40 人</span>
       </div>
       <div style="margin-bottom:12px;">
         <label class="field-label" for="lobbyRoomInput">房間局號（多部裝置請輸入相同局號，例如 KL2026）</label>
@@ -150,7 +150,19 @@
         <button type="button" class="btn btn-dark is-hidden" data-action="open-craft-modal" id="craftEntryBtn">
           ⚗️ 煉藥／製毒爐
         </button>
+        <button type="button" class="btn btn-dark" data-action="open-beast-hunt">
+          🐺 討伐異獸（異獸巢穴 KUNLUN_BEAST）
+        </button>
       </div>
+    </section>
+
+    <!-- 場地陷阱（僅千機魔匠可見） -->
+    <section class="card is-hidden" id="trapPanelCard">
+      <div class="card-header">
+        <h3 class="card-title">🪤 天羅地網・場地陷阱</h3>
+        <span style="font-size:0.75rem; color:var(--text-muted);">同一陣眼僅能佈一處</span>
+      </div>
+      <div id="trapPanelBox"></div>
     </section>
 
     <!-- 角色專屬技能與命格權限 -->
@@ -207,7 +219,7 @@
         <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・A4 縱向列印・每頁 20 張四欄虛線裁切</div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="all">全部 40 人</button>
+        <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="all">全部玩家</button>
         <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="1-20">#01～#20</button>
         <button type="button" class="btn btn-dark btn-sm" data-action="render-player-qr-page" data-qr-range="21-40">#21～#40</button>
         <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>

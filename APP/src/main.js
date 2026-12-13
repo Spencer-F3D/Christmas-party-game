@@ -2,7 +2,10 @@ import { appState } from './state.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { checkinPlayer, populateSeatDropdown, pushLog, renderGameView,
          applyLocalFallbackDeal, dealRolesAuthoritative, addInventoryItem, openMerchantModal,
-         verifyPuzzleAnswer, verifyAltarMantra, executeCraftPotion } from './game.js';
+         verifyPuzzleAnswer, verifyAltarMantra, executeCraftPotion,
+         computeRoleStats, openCraftFurnaceModal, openRoleSkillModal, executeRoleSkill,
+         plantTrapAtSite, openBeastHuntModal, huntBeast, executeEmperorDecree,
+         onDragonMaskEquipped, applyDamage } from './game.js';
 import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
          schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner,
          getSyncDiagnostics } from './sync.js';
@@ -10,8 +13,9 @@ import { startCameraScanner, toggleCameraTorch,
          handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
          launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage } from './admin.js';
-import { buildStandardQrMatrix, decodeByteModeFromMatrix } from './qr.js';
-import { ROLES } from './data.js';
+import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
+import { ROLES, SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
+         MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { APP_VERSION, APP_VERSION_NAME, APP_VERSION_DATE } from './version.js';
 
 // 應用入口：初始化 + 全域單一事件委派。
@@ -176,6 +180,7 @@ document.addEventListener('click', (e) => {
       if (oldEq) addInventoryItem({ ...oldEq, qty: 1 });
       pushLog(`已裝備【${p.equipment[targetSlot].name}】。`);
       renderGameView();
+      onDragonMaskEquipped(p);
       schedulePlayerStateSync();
       showToast(`⚔️ 已裝備【${p.equipment[targetSlot].name}】`);
     } else if (action === 'use-item') {
@@ -239,6 +244,38 @@ document.addEventListener('click', (e) => {
       openCraftFurnaceModal();
     } else if (action === 'craft-potion') {
       executeCraftPotion(target.dataset.recipe);
+    } else if (action === 'open-role-skill') {
+      openRoleSkillModal();
+    } else if (action === 'execute-skill-manual') {
+      // 自我增益技能（民兵／百草先生）沒有目標輸入框，直接結算。
+      const isSelfSkill = target.dataset.self === '1';
+      const raw = document.getElementById('skillTargetInput')?.value ?? '';
+      const num = String(raw).trim() || appState.scannedTargetNum || '';
+      if (!num && !isSelfSkill) {
+        showToast('⚠️ 請先輸入目標背號');
+        return;
+      }
+      executeRoleSkill(num ? parseInt(num, 10) : null);
+    } else if (action === 'emperor-summon') {
+      const num = document.getElementById('skillTargetInput')?.value || appState.scannedTargetNum || '';
+      if (!num) {
+        showToast('⚠️ 虎符徵召需先指定背號');
+        return;
+      }
+      executeEmperorDecree('summon', parseInt(num, 10));
+    } else if (action === 'emperor-shield') {
+      executeEmperorDecree('shield');
+    } else if (action === 'open-beast-hunt') {
+      openBeastHuntModal();
+    } else if (action === 'hunt-beast') {
+      huntBeast(target.dataset.tier);
+    } else if (action === 'plant-trap') {
+      const code = target.dataset.site;
+      const station = SITE_STATIONS.find(st => st.code === code);
+      plantTrapAtSite(code, station ? station.name : code);
+    } else if (action === 'self-counter-damage') {
+      applyDamage(1, '技能反噬');
+      showToast('🩸 已結算 1 點反噬傷害');
     } else if (action === 'use-skill-on-target') {
       const targetCode = target.dataset.target;
       const targetNum = targetCode.split('_')[1];
@@ -291,40 +328,31 @@ document.addEventListener('click', (e) => {
       const rId = target.dataset.roleId;
       const delta = parseInt(target.dataset.delta, 10) || 0;
       const curr = appState.roleCounts[rId] || 0;
-      appState.roleCounts[rId] = Math.max(0, Math.min(40, curr + delta));
+      appState.roleCounts[rId] = Math.max(0, Math.min(MAX_PLAYERS, curr + delta));
       openAdminConsoleModal('roles');
     } else if (action === 'apply-role-preset') {
       const preset = target.dataset.preset;
       if (preset === '0') {
         Object.keys(appState.roleCounts).forEach(k => { appState.roleCounts[k] = 0; });
-      } else if (preset === '20') {
-        appState.roleCounts = {
-          ROLE_EMPEROR: 1, ROLE_XUANJIA: 2, ROLE_DOCTOR: 1, ROLE_DIVINER: 1,
-          ROLE_HERBALIST: 1, ROLE_SHADOW_GUARD: 1, ROLE_MILITIA: 6,
-          ROLE_FANGSHI: 1, ROLE_ASSASSIN: 2, ROLE_MECHANIC: 1,
-          ROLE_POISON_LORD: 1, ROLE_NIGHTINGALE: 1, ROLE_HIDDEN_WOLF: 1
-        };
-      } else if (preset === '30') {
-        appState.roleCounts = {
-          ROLE_EMPEROR: 1, ROLE_XUANJIA: 3, ROLE_DOCTOR: 2, ROLE_DIVINER: 1,
-          ROLE_HERBALIST: 1, ROLE_SHADOW_GUARD: 2, ROLE_MILITIA: 10,
-          ROLE_FANGSHI: 1, ROLE_ASSASSIN: 2, ROLE_MECHANIC: 2,
-          ROLE_POISON_LORD: 2, ROLE_NIGHTINGALE: 1, ROLE_HIDDEN_WOLF: 2
-        };
+        appState.totalPlayers = MIN_PLAYERS;
       } else {
-        appState.roleCounts = {
-          ROLE_EMPEROR: 1, ROLE_XUANJIA: 3, ROLE_DOCTOR: 2, ROLE_DIVINER: 2,
-          ROLE_HERBALIST: 2, ROLE_SHADOW_GUARD: 2, ROLE_MILITIA: 16,
-          ROLE_FANGSHI: 1, ROLE_ASSASSIN: 3, ROLE_MECHANIC: 2,
-          ROLE_POISON_LORD: 2, ROLE_NIGHTINGALE: 2, ROLE_HIDDEN_WOLF: 2
-        };
+        // 五檔人數配置集中在 data.js 的 ROLE_PRESETS，這裡只做套用，
+        // 免得預設值散在兩個檔案裡互相打架。
+        const presetCounts = ROLE_PRESETS[parseInt(preset, 10)];
+        if (presetCounts) {
+          appState.roleCounts = { ...presetCounts };
+          const sum = Object.values(presetCounts).reduce((a, b) => a + b, 0);
+          appState.totalPlayers = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, sum));
+          applyLocalFallbackDeal();
+        }
       }
+      populateSeatDropdown();
       openAdminConsoleModal('roles');
       showToast(`已套用 ${preset === '0' ? '歸零' : preset + '人'} 配置`);
     } else if (action === 'randomize-and-broadcast') {
       const stats = computeRoleStats();
-      if (stats.total < 6 || stats.total > 40) {
-        showToast('⚠️ 總人數需介於 6 ～ 40 人之間！');
+      if (stats.total < MIN_PLAYERS || stats.total > MAX_PLAYERS) {
+        showToast(`⚠️ 總人數需介於 ${MIN_PLAYERS} ～ ${MAX_PLAYERS} 人之間！`);
         return;
       }
       // 權威發牌：本機洗一份新牌 → 蓋戳記 → 發布全場（retained）。

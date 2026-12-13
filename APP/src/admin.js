@@ -1,5 +1,6 @@
 import { appState } from './state.js';
-import { ROLES, SITE_STATIONS } from './data.js';
+import { ROLES, SITE_STATIONS, ROLE_ORDER, ROLE_PRESETS, MILITIA_TALENTS,
+         MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { renderQrSvg } from './qr.js';
 import { computeRoleStats, renderGameView, pushLog } from './game.js';
@@ -44,7 +45,7 @@ export function openAdminConsoleModal(tabOverride = null) {
   let bodySection = '';
 
   if (activeTab === 'roles') {
-    const stepperRows = Object.values(ROLES).map(r => {
+    const stepperRows = ROLE_ORDER.map(id => ROLES[id]).filter(Boolean).map(r => {
       const val = appState.roleCounts[r.id] || 0;
       const factionBadge = r.faction === 'good'
         ? '<span style="color:#86efac; font-size:0.72rem;">[忠良]</span>'
@@ -56,14 +57,14 @@ export function openAdminConsoleModal(tabOverride = null) {
           </div>
           <div class="stepper-controls">
             <button type="button" class="stepper-btn" data-action="adjust-role-count" data-role-id="${r.id}" data-delta="-1">−</button>
-            <input type="number" min="0" max="40" value="${val}" data-role-count-input="${r.id}" style="width:54px; padding:4px; text-align:center; font-weight:800;" />
+            <input type="number" min="0" max="${MAX_PLAYERS}" value="${val}" data-role-count-input="${r.id}" style="width:54px; padding:4px; text-align:center; font-weight:800;" />
             <button type="button" class="stepper-btn" data-action="adjust-role-count" data-role-id="${r.id}" data-delta="1">＋</button>
           </div>
         </div>
       `;
     }).join('');
 
-    const totalValid = stats.total >= 6 && stats.total <= 40;
+    const totalValid = stats.total >= MIN_PLAYERS && stats.total <= MAX_PLAYERS;
     const bindingPreview = Array.from({ length: appState.totalPlayers || 0 }, (_, i) => {
       const num = String(i + 1).padStart(2, '0');
       const code = `PLAYER_${num}`;
@@ -75,7 +76,7 @@ export function openAdminConsoleModal(tabOverride = null) {
       <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px; font-size:0.82rem;">
         <div style="display:flex; justify-content:space-between; font-weight:800;">
           <span>房間局號：<code style="color:var(--gold-light);">${appState.roomId}</code></span>
-          <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">總人數：${stats.total} / 40 人</span>
+          <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">總人數：${stats.total} / ${MAX_PLAYERS} 人</span>
         </div>
         <div style="margin-top:4px; display:flex; gap:12px;">
           <span style="color:#86efac;">忠良陣營：${stats.good} 人</span>
@@ -83,10 +84,10 @@ export function openAdminConsoleModal(tabOverride = null) {
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
-        <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="40">40人標準</button>
-        <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="30">30人進階</button>
-        <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="20">20人精簡</button>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
+        ${['40', '30', '20', '10', '6'].map(n => `
+          <button type="button" class="btn btn-dark btn-xs" data-action="apply-role-preset" data-preset="${n}">${n}人配置</button>
+        `).join('')}
         <button type="button" class="btn btn-evil btn-xs" data-action="apply-role-preset" data-preset="0">全部歸零</button>
       </div>
 
@@ -299,9 +300,9 @@ export function runUiSelfCheck() {
 function describeSyncMode() {
   switch (appState.syncMode) {
     case 'mqtt':
-      return `MQTT 雲端 40 人連線${appState.syncBroker ? `（${appState.syncBroker}）` : ''}`;
+      return `MQTT 雲端多人連線${appState.syncBroker ? `（${appState.syncBroker}）` : ''}`;
     case 'firebase':
-      return 'Firebase 雲端 40 人分片同步';
+      return 'Firebase 雲端分片同步';
     case 'local':
       return 'BroadcastChannel 本機多視窗同步（未連上代理）';
     default:
@@ -323,6 +324,9 @@ export function launchSoloTestFromAdmin() {
     gold: 500,
     talent: role.id === 'ROLE_MILITIA' ? MILITIA_TALENTS[0] : null,
     debuffs: [],
+    skillCooldownEnd: 0,
+    emperorUsedCount: 0,
+    imperialShieldUntil: 0,
     equipment: {
       weapon: { id: 'xuantie_blade', name: '玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 95, desc: '【武器】攻擊力 +2' },
       armor: { id: 'gold_mail', name: '金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 100, desc: '【防具】防禦力 +2' },

@@ -15,7 +15,7 @@ outdir = Path(sys.argv[2])
 outdir.mkdir(parents=True, exist_ok=True)
 
 # Tokens the game must be able to print.
-tokens = ["KUNLUN_EXPLORE", "KUNLUN_MERCHANT", "KUNLUN_ALTAR",
+tokens = ["KUNLUN_EXPLORE", "KUNLUN_MERCHANT", "KUNLUN_BEAST", "KUNLUN_ALTAR",
           "KUNLUN_PUZZLE_1", "KUNLUN_PUZZLE_2", "KUNLUN_PUZZLE_3", "KUNLUN_PUZZLE_4",
           "PLAYER_01", "PLAYER_07", "PLAYER_40", "ROLE_EMPEROR", "ROLE_HIDDEN_WOLF"]
 

@@ -11,7 +11,7 @@ export const appState = {
   // 因此主持人重發牌時，舊牌自然被新牌取代。
   dealStamp: 0,
   announcement: '',
-  totalPlayers: 40,
+  totalPlayers: 20,
   playerQrRange: 'all',
   isAdmin: false,
   adminActiveTab: 'roles',
@@ -19,29 +19,33 @@ export const appState = {
   cheatScanUnlocked: false,
   bloodMoon: false,
   disguiseMode: true,
+  // 20 人精簡配置為預設：小型派對最常見，主持人可在總控台改成 6～40 任一檔。
   roleCounts: {
-    ROLE_EMPEROR: 1,
-    ROLE_XUANJIA: 3,
-    ROLE_DOCTOR: 2,
-    ROLE_DIVINER: 2,
-    ROLE_HERBALIST: 2,
-    ROLE_SHADOW_GUARD: 2,
-    ROLE_MILITIA: 16,
-    ROLE_FANGSHI: 1,
-    ROLE_ASSASSIN: 3,
-    ROLE_MECHANIC: 2,
-    ROLE_POISON_LORD: 2,
-    ROLE_NIGHTINGALE: 2,
-    ROLE_HIDDEN_WOLF: 2
+    ROLE_EMPEROR: 1, ROLE_XUANJIA: 2, ROLE_DOCTOR: 1, ROLE_DIVINER: 1,
+    ROLE_WARDEN: 1, ROLE_HERBALIST: 1, ROLE_SHADOW_GUARD: 1, ROLE_MILITIA: 5,
+    ROLE_FANGSHI: 1, ROLE_ASSASSIN: 2, ROLE_POISON_LORD: 1, ROLE_HIDDEN_WOLF: 1,
+    ROLE_NIGHTINGALE: 1, ROLE_TRAPSMITH: 1
   },
   seatAssignments: {},
   remotePlayers: {},
   lastHandledAdminCmd: null,
   player: null,
+  // 最近一次掃到的玩家背號／場地代碼：技能面板與陷阱入口都靠它預填目標。
+  scannedTargetNum: null,
+  scannedSiteCode: null,
   lastExploreTime: 0,
+  lastBeastTime: 0,
   puzzlesSolved: { 1: false, 2: false, 3: false, 4: false },
   logs: [],
   toastTimer: null,
+  // 場地共享狀態（主持人／全場同步）：護衛連結、陷阱、異獸討伐紀錄。
+  // 與玩家自身狀態分開，因為這些是「這個房間」的事，不是「這個人」的事。
+  roomMeta: {
+    guardLinks: {},
+    siteTraps: {},
+    beastHuntLog: []
+  },
+  debuffTickCounter: 0,
   camera: {
     stream: null,
     rafId: null,

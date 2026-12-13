@@ -93,7 +93,7 @@ export async function initSyncEngine() {
 
   const ok = await connectBroker();
   if (ok) {
-    setSyncState('mqtt', '☁️ 雲端 40 人連線', currentBrokerLabel());
+    setSyncState('mqtt', '☁️ 雲端多人連線', currentBrokerLabel());
   } else {
     setSyncState('local', '📡 本機多視窗（連線失敗）', '');
     showToast('⚠️ 無法連上同步伺服器，目前為本機模式');
@@ -111,9 +111,9 @@ export async function initSyncEngine() {
 
 function currentBrokerLabel() {
   const url = appState.syncBroker || DEFAULT_BROKERS[0];
-  if (url.includes('emqx')) return '☁️ 雲端 40 人連線（EMQX）';
-  if (url.includes('hivemq')) return '☁️ 雲端 40 人連線（HiveMQ）';
-  return '☁️ 雲端 40 人連線';
+  if (url.includes('emqx')) return '☁️ 雲端多人連線（EMQX）';
+  if (url.includes('hivemq')) return '☁️ 雲端多人連線（HiveMQ）';
+  return '☁️ 雲端多人連線';
 }
 
 async function connectBroker() {
@@ -428,10 +428,60 @@ export function applyRoomDocData(data) {
       if (gameBox) gameBox.classList.add('is-hidden');
     }
   }
+  // 場地共享狀態：護衛連結、陷阱、討伐紀錄。
+  // 只收「比本機既有紀錄更新」的版本，避免兩個分頁互相來回覆蓋。
+  if (data.roomMeta && typeof data.roomMeta === 'object') {
+    if ((data.roomMeta.metaSeq || 0) >= (appState.roomMeta.metaSeq || 0)) {
+      appState.roomMeta = {
+        guardLinks: data.roomMeta.guardLinks || {},
+        siteTraps: data.roomMeta.siteTraps || {},
+        beastHuntLog: data.roomMeta.beastHuntLog || [],
+        metaSeq: data.roomMeta.metaSeq || 0
+      };
+    }
+  }
+
   updateRoomStatusBanner();
   populateSeatDropdown();
   if (appState.activeView === 'gameView' && appState.player) renderGameView();
   refreshAdminMonitorIfOpen();
+}
+
+/** 房間共享狀態的純量快照（附遞增序號，供接收端判斷新舊）。 */
+function sanitizeRoomMeta() {
+  appState.roomMeta.metaSeq = (appState.roomMeta.metaSeq || 0) + 1;
+  return {
+    guardLinks: appState.roomMeta.guardLinks || {},
+    siteTraps: appState.roomMeta.siteTraps || {},
+    beastHuntLog: (appState.roomMeta.beastHuntLog || []).slice(0, 30),
+    metaSeq: appState.roomMeta.metaSeq
+  };
+}
+
+/**
+ * 只發布房間共享狀態（不重發牌）。
+ * 陷阱與護衛連結是「這個房間」的事，改動時必須立刻讓全場看到。
+ */
+export async function pushRoomMetaToSync() {
+  const meta = sanitizeRoomMeta();
+  const payload = {
+    roomCode: appState.roomId,
+    totalPlayers: appState.totalPlayers,
+    roleCounts: appState.roleCounts,
+    assignments: undefined,
+    dealStamp: bestDealStamp || appState.dealStamp || 0,
+    bloodMoon: appState.bloodMoon,
+    announcement: appState.announcement || '',
+    roomMeta: meta,
+    updatedAt: Date.now(),
+    seq: ++roomPublishSeq
+  };
+  if (localChannel) {
+    localChannel.postMessage({ type: 'ROOM_UPDATE', roomCode: appState.roomId, payload });
+  }
+  if (client) {
+    client.publish(getRoomTopics().room, JSON.stringify(payload), { retain: true });
+  }
 }
 
 export function handleRemotePlayerUpdate(seatCode, remoteData) {
@@ -457,6 +507,16 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
       }
     }
   }
+  // 別人對我施展技能時，會在 shard 上留下 remoteEventMsg。
+  // 這裡只認「沒處理過的」時間戳，避免每次收到 retained 都重播一次彈窗。
+  if (appState.player && seatCode === appState.player.seatCode
+      && remoteData.remoteEventMsg && remoteData.remoteEventTs
+      && remoteData.remoteEventTs !== appState.lastHandledRemoteEventTs) {
+    appState.lastHandledRemoteEventTs = remoteData.remoteEventTs;
+    pushLog(remoteData.remoteEventMsg);
+    showToast(remoteData.remoteEventMsg);
+  }
+
   updateRoomStatusBanner();
   populateSeatDropdown();
   refreshAdminMonitorIfOpen();
@@ -478,6 +538,7 @@ export async function pushRoomStateToSync() {
     dealStamp: stamp,
     bloodMoon: appState.bloodMoon,
     announcement: appState.announcement || '',
+    roomMeta: sanitizeRoomMeta(),
     updatedAt: Date.now(),
     seq: roomPublishSeq
   };
@@ -514,6 +575,7 @@ export async function publishAuthoritativeDeal(assignments, totalPlayers) {
     dealStamp: stamp,
     bloodMoon: appState.bloodMoon,
     announcement: appState.announcement || '',
+    roomMeta: sanitizeRoomMeta(),
     updatedAt: Date.now(),
     seq: roomPublishSeq
   };
@@ -536,6 +598,8 @@ export function schedulePlayerStateSync(immediate = false) {
     const p = appState.player;
     if (!p) return;
     const equipCount = Object.values(p.equipment).filter(Boolean).length;
+    // 這些欄位是 B 版移植後新增的：其他裝置要靠它們判斷龍影假面、
+    // 護體金鐘、技能冷卻與可否被偷東西，所以必須一起送上線。
     const docPayload = {
       seatCode: p.seatCode,
       seatNum: p.seatNum,
@@ -548,9 +612,24 @@ export function schedulePlayerStateSync(immediate = false) {
       equipCount,
       debuffs: p.debuffs,
       disguiseMode: appState.disguiseMode,
+      dragonMaskEquipped: Object.values(p.equipment || {}).some(eq => eq && eq.id === 'ITEM_DRAGON_MASK'),
+      skillCooldownEnd: p.skillCooldownEnd || 0,
+      emperorUsedCount: p.emperorUsedCount || 0,
+      imperialShieldUntil: p.imperialShieldUntil || 0,
+      // 行囊只送可交易的輕量描述，讓夜啼鳥有東西可偷。
+      inventory: (p.inventory || [])
+        .filter(it => it.qty > 0)
+        .map(it => ({ id: it.id, name: it.name, category: it.category, price: it.price || 0, qty: it.qty })),
       lastSeen: Date.now()
     };
-    appState.remotePlayers[p.seatCode] = { ...(appState.remotePlayers[p.seatCode] || {}), ...docPayload };
+    const prevSelf = appState.remotePlayers[p.seatCode] || {};
+    appState.remotePlayers[p.seatCode] = {
+      ...prevSelf,
+      ...docPayload,
+      // 別人塞給我的事件訊息不能被自己的同步洗掉（例如被下毒、被治療的通知）。
+      remoteEventTs: prevSelf.remoteEventTs,
+      remoteEventMsg: prevSelf.remoteEventMsg
+    };
     updateRoomStatusBanner();
 
     if (localChannel) {
@@ -613,6 +692,50 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
   }
   showToast(cmdType === 'HEAL' ? `💚 已為 ${seatCode} 補血 +1` : `✨ 已為 ${seatCode} 解毒`);
   refreshAdminMonitorIfOpen();
+}
+
+/**
+ * 對「別的背號」下傷害／狀態補丁。
+ *
+ * 為什麼需要這一支：技能是即時生效的（刺客狙擊、巡城尉緝拿、五毒下毒），
+ * 不能只丟一則「請現場裁決」的訊息就了事——那樣主持人得手動去補，
+ * 而且對方手機上的血量不會自己動。這裡直接把補丁寫進該背號的 shard 並
+ * 用 retained 發布，對方裝置收到後會自己套用（見 handleRemotePlayerUpdate）。
+ *
+ * 回傳套用後的 shard，方便呼叫端寫日誌。
+ */
+export function applyRemoteSeatPatch(seatCode, patch = {}) {
+  if (!seatCode) return null;
+  const prev = appState.remotePlayers[seatCode] || {};
+  const next = { ...prev, ...patch };
+  appState.remotePlayers[seatCode] = next;
+
+  if (appState.player && appState.player.seatCode === seatCode) {
+    handleRemotePlayerUpdate(seatCode, next);
+  }
+  if (localChannel) {
+    localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode, payload: next });
+  }
+  if (client) {
+    client.publish(getRoomTopics().playerPrefix + seatCode, JSON.stringify(next), { retain: true });
+  }
+  refreshAdminMonitorIfOpen();
+  return next;
+}
+
+/** 對其他背號結算傷害。防禦值不在 shard 上，因此只認龍影假面的 ×2。 */
+export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷害') {
+  const prev = appState.remotePlayers[seatCode];
+  if (!prev) return null;
+  const mult = prev.dragonMaskEquipped ? 2 : 1;
+  const dmg = Math.max(1, Math.round(rawAmount * mult));
+  const nextHp = Math.max(0, (prev.hp || 0) - dmg);
+  return applyRemoteSeatPatch(seatCode, {
+    hp: nextHp,
+    lastDamageAt: Date.now(),
+    remoteEventTs: Date.now(),
+    remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，體力 -${dmg} ❤️（剩 ${nextHp} / ${prev.maxHp || 6}）`
+  });
 }
 
 export function getSyncDiagnostics() {
