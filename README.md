@@ -72,14 +72,24 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 
 ---
 
-### 🧰 兩個一鍵工具（repo 根目錄）
+### 🧰 一鍵工具（repo 根目錄）
+
+**給非技術使用者（推薦，雙擊即可）：**
+
+| 檔案 | 用途 |
+| --- | --- |
+| `①換密碼.bat` | 雙擊彈出圖形視窗：三格輸入框填新密碼（或按「🎲 全部產生隨機密碼」），按「💾 儲存並上線網站」一次搞定（自動改檔 + 部署上線） |
+| `②上線網站.bat` | 雙擊把目前內容部署上線（等同 `deploy.sh`，輸入說明後 Enter 即可） |
+
+**給技術使用者：**
 
 | 腳本 | 用途 | 用法 |
 | --- | --- | --- |
+| `password_gui.py` | `①換密碼.bat` 背後的 Tkinter 圖形介面 | `python password_gui.py` |
 | `change_passwords.py` | 一鍵更換全部密碼：管理員密碼、快捷掃碼解鎖碼、破陣真言 | `python change_passwords.py`（互動）／`--random`（全隨機）／`--show`（只看）／`--admin X --scan Y --mantra Z`（直接指定） |
 | `deploy.sh` | 一鍵部署上線：本地檢查 → commit → push → 等部署 → 驗證線上版 | `./deploy.sh "訊息"`／`--tag V1.3.0`（發新版順便打 tag）／`--skip-checks`（跳過檢查） |
 
-換完密碼記得跑 `./deploy.sh`，線上版才會生效（約 30 秒）。密碼與口令的單一來源是 `APP/src/secrets.js`，遊戲程式（`main.js` / `game.js`）與兩份 README 都由腳本自動同步。
+換完密碼記得跑 `./deploy.sh`（或直接用 `①換密碼.bat`，它會自動部署），線上版才會生效（約 30 秒）。密碼與口令的單一來源是 `APP/src/secrets.js`，遊戲程式（`main.js` / `game.js`）與兩份 README 都由腳本自動同步。
 
 ---
 
