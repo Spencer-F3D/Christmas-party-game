@@ -1,6 +1,5 @@
 ﻿# 崑崙迷陣・密碼管理（雙擊 ①換密碼.bat 執行）
-# 用 Windows 內建 PowerShell + WPF，不需安裝任何東西。
-
+# Windows 10/11 內建 PowerShell + WPF，全新電腦零安裝。
 param()
 
 $ErrorActionPreference = 'Stop'
@@ -8,10 +7,12 @@ Add-Type -AssemblyName PresentationFramework
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $secretsPath = Join-Path $root 'APP\src\secrets.js'
-$changePy    = Join-Path $root 'change_passwords.py'
-$deploySh    = Join-Path $root 'deploy.sh'
 
-# ── 讀取目前密碼 ──────────────────────────────────────
+. (Join-Path $root 'deploy_lib.ps1')
+
+if (-not (Ensure-Git)) { Read-Host '按 Enter 結束'; exit 1 }
+
+# ── 讀取目前密碼 ──
 function Read-Current {
     $src = Get-Content $secretsPath -Raw -Encoding UTF8
     $out = @{}
@@ -29,7 +30,6 @@ function Write-Secrets {
         $src = $src -replace ("export const {0} = '[^']*';" -f [regex]::Escape($n)), ("export const {0} = '{1}';" -f $n, $Values[$n])
     }
     [System.IO.File]::WriteAllText($secretsPath, $src, (New-Object System.Text.UTF8Encoding($false)))
-    # 同步 README 兩份文件裡的舊值（跟 change_passwords.py 行為一致）
     foreach ($doc in @((Join-Path $root 'README.md'), (Join-Path $root 'dev\README-技術.md'))) {
         if (Test-Path $doc) {
             $t = Get-Content $doc -Raw -Encoding UTF8
@@ -44,7 +44,7 @@ function Write-Secrets {
 function New-Random {
     param([string]$Name)
     if ($Name -eq 'ALTAR_MANTRA') { return (Get-Random -Minimum 0 -Maximum 1000000).ToString('D6') }
-    $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'.ToCharArray()  # 無 i l o 0 1
+    $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'.ToCharArray()
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $buf = New-Object byte[] 10
     $rng.GetBytes($buf)
@@ -55,7 +55,7 @@ $cur = Read-Current
 
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="崑崙迷陣・密碼管理" Width="600" Height="640"
+        Title="崑崙迷陣・密碼管理" Width="600" Height="660"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Background="#F4F1EA">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -101,58 +101,6 @@ foreach ($n in $boxes.Keys) {
     $boxes[$n].Text = [string]$cur[$n]
     $curs[$n].Text  = "目前：$($cur[$n])"
 }
-$win.FindName('SaveBtn').Add_Click({
-    param($s, $e)
-    try {
-        $btn = $win.FindName('SaveBtn'); $status = $win.FindName('Status')
-        # ── 驗證 ──
-        $vals = @{}
-        foreach ($n in $boxes.Keys) { $vals[$n] = $boxes[$n].Text.Trim() }
-        foreach ($pair in @(
-            @{n='ADMIN_PASSWORD';      label='管理員總控台密碼'},
-            @{n='CHEAT_SCAN_PASSWORD'; label='快捷掃碼解鎖碼'},
-            @{n='ALTAR_MANTRA';        label='破陣真言'})) {
-            $v = $vals[$pair.n]
-            if (-not $v) { [System.Windows.MessageBox]::Show("「$($pair.label)」還沒填。","請檢查"); return }
-            if ($v -match "[ `"'\\]") { [System.Windows.MessageBox]::Show("「$($pair.label)」不能含有空格或引號。","請檢查"); return }
-            if ($v.Length -lt 6)     { [System.Windows.MessageBox]::Show("「$($pair.label)」太短了，至少 6 個字。","請檢查"); return }
-            if ($pair.n -eq 'ALTAR_MANTRA' -and $v -notmatch '^\d{6}$') { [System.Windows.MessageBox]::Show("「破陣真言」必須是 6 位數字（例如 384625）。","請檢查"); return }
-        }
-        $r = [System.Windows.MessageBox]::Show("確定要改密碼並立即上線網站嗎？`n`n改完線上的密碼就會變成新的值。","確認",'YesNo','Question')
-        if ($r -ne 'Yes') { return }
-
-        $btn.IsEnabled = $false; $btn.Content = "⏳ 處理中…（約 1 分鐘）"
-        $status.Text = "正在儲存並部署，請不要關閉視窗…"; $win.UpdateLayout()
-
-        Write-Secrets -Values $vals -Old $cur
-
-        # ── git + 部署（跟 deploy.sh 相同流程）──
-        $ok = $true; $errMsg = ''
-        try {
-            git -C $root add -A 2>&1 | Out-Null
-            git -C $root -c user.name='Spencer' -c user.email='kanhf28@gmail.com' commit -q -m '更換密碼（視窗版）' 2>&1 | Out-Null
-            $pushed = (git -C $root push origin main 2>&1 | Out-String)
-            if ($LASTEXITCODE -ne 0) { $ok = $false; $errMsg = $pushed }
-        } catch { $ok = $false; $errMsg = $_.Exception.Message }
-
-        if ($ok) {
-            $btn.Content = "💾 儲存並上線網站"; $btn.IsEnabled = $true
-            $status.Text = "✅ 完成！密碼已更新，網站已上線（約 30 秒後生效）。"
-            [System.Windows.MessageBox]::Show("✅ 完成！密碼已更新，網站已上線。`n`n線上網址：`nhttps://spencer-f3d.github.io/Christmas-party-game/","完成")
-        } else {
-            $btn.Content = "💾 儲存並上線網站"; $btn.IsEnabled = $true
-            $status.Text = "❌ 上線失敗（密碼已存好，網站還是舊的）：$errMsg"
-            [System.Windows.MessageBox]::Show("密碼已儲存，但上線失敗：`n$errMsg","失敗")
-        }
-    } catch {
-        [System.Windows.MessageBox]::Show("發生錯誤：$($_.Exception.Message)","錯誤")
-    }
-})
-
-$win.FindName('RandomBtn').Add_Click({
-    foreach ($n in $boxes.Keys) { $boxes[$n].Text = New-Random -Name $n }
-    $win.FindName('Status').Text = "已產生隨機密碼（還沒生效——按「儲存並上線網站」才會套用）。"
-})
 
 $win.FindName('ShowBtn').Add_Click({
     $script:plainShown = -not $script:plainShown
@@ -163,6 +111,51 @@ $win.FindName('ShowBtn').Add_Click({
     }
 })
 
+$win.FindName('RandomBtn').Add_Click({
+    foreach ($n in $boxes.Keys) { $boxes[$n].Text = New-Random -Name $n }
+    $win.FindName('Status').Text = "已產生隨機密碼（還沒生效——按「儲存並上線網站」才會套用）。"
+})
+
+$win.FindName('SaveBtn').Add_Click({
+    param($s, $e)
+    try {
+        $btn = $win.FindName('SaveBtn'); $status = $win.FindName('Status')
+        $vals = @{}
+        foreach ($n in $boxes.Keys) { $vals[$n] = $boxes[$n].Text.Trim() }
+        foreach ($pair in @(
+            @{n='ADMIN_PASSWORD';      label='管理員總控台密碼'},
+            @{n='CHEAT_SCAN_PASSWORD'; label='快捷掃碼解鎖碼'},
+            @{n='ALTAR_MANTRA';        label='破陣真言'})) {
+            $v = $vals[$pair.n]
+            if (-not $v) { [System.Windows.MessageBox]::Show("「$($pair.label)」還沒填。","請檢查"); return }
+            if ($v -match "[ `'`"\\]") { [System.Windows.MessageBox]::Show("「$($pair.label)」不能含有空格或引號。","請檢查"); return }
+            if ($v.Length -lt 6)     { [System.Windows.MessageBox]::Show("「$($pair.label)」太短了，至少 6 個字。","請檢查"); return }
+            if ($pair.n -eq 'ALTAR_MANTRA' -and $v -notmatch '^\d{6}$') { [System.Windows.MessageBox]::Show("「破陣真言」必須是 6 位數字（例如 384625）。","請檢查"); return }
+        }
+        $r = [System.Windows.MessageBox]::Show("確定要改密碼並立即上線網站嗎？`n`n改完線上的密碼就會變成新的值。","確認",'YesNo','Question')
+        if ($r -ne 'Yes') { return }
+
+        if (-not (Ensure-Auth)) { return }
+
+        $btn.IsEnabled = $false; $btn.Content = "⏳ 處理中…（約 1-2 分鐘）"
+        $status.Text = "正在儲存並部署，請不要關閉視窗…"; $win.UpdateLayout()
+
+        Write-Secrets -Values $vals -Old $cur
+
+        $ok = Invoke-Deploy -RepoRoot $root -Message '更換密碼（視窗版）' -CommitUser 'Spencer-F3D' -CommitEmail 'kanhf28@gmail.com'
+        $btn.Content = "💾 儲存並上線網站"; $btn.IsEnabled = $true
+        if ($ok) {
+            $status.Text = "✅ 完成！密碼已更新，網站已上線。"
+            [System.Windows.MessageBox]::Show("✅ 完成！密碼已更新，網站已上線。`n`n線上網址：`nhttps://spencer-f3d.github.io/Christmas-party-game/`n`n（瀏覽器有快取時請重新整理頁面）","完成")
+        } else {
+            $status.Text = "密碼已存好，但上線可能還在進行 —— 稍後重新整理網頁確認。"
+        }
+    } catch {
+        $win.FindName('SaveBtn').Content = "💾 儲存並上線網站"
+        $win.FindName('SaveBtn').IsEnabled = $true
+        $win.FindName('Status').Text = "❌ 失敗：$($_.Exception.Message)"
+        [System.Windows.MessageBox]::Show("發生錯誤：`n$($_.Exception.Message)","錯誤")
+    }
+})
+
 $win.ShowDialog() | Out-Null
-
-
