@@ -75,7 +75,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 
 ### 🧰 一鍵工具（repo 根目錄）
 
-**給非技術使用者（推薦，雙擊即可，不需安裝 Python 或任何東西）：**
+**給非技術使用者（推薦，雙擊即可）：全新電腦什麼都不用裝——Windows 10/11 內建 PowerShell，第一次使用會自動下載免安裝版 Git（約 50MB，存在使用者資料夾，不需管理員權限），並問一次「GitHub 權杖（token）」（問專案負責人拿，只問一次，之後都自動）。**
 
 | 檔案 | 用途 |
 | --- | --- |
@@ -87,10 +87,12 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 | 腳本 | 用途 | 用法 |
 | --- | --- | --- |
 | `password_gui.ps1` | `①換密碼.bat` 背後的 WPF 圖形介面（Windows 內建 PowerShell，零依賴） | `powershell -File password_gui.ps1` |
+| `deploy_lib.ps1` | 共用庫：自動下載 MinGit、Windows 認證管理員存取、部署與部署狀態輪詢 | 被 ①② 引用，不單獨執行 |
+| `deploy_cli.ps1` | `②上線網站.bat` 背後的命令列介面 | `powershell -File deploy_cli.ps1` |
 | `change_passwords.py` | 一鍵更換全部密碼：管理員密碼、快捷掃碼解鎖碼、破陣真言 | `python change_passwords.py`（互動）／`--random`（全隨機）／`--show`（只看）／`--admin X --scan Y --mantra Z`（直接指定） |
-| `deploy.sh` | 一鍵部署上線：本地檢查 → commit → push → 等部署 → 驗證線上版 | `./deploy.sh "訊息"`／`--tag V1.3.0`（發新版順便打 tag）／`--skip-checks`（跳過檢查） |
+| `deploy.sh` | 技術版部署上線（需已裝 git + gh + Python） | `./deploy.sh "訊息"`／`--tag V1.3.0`（發新版順便打 tag） |
 
-換完密碼記得跑 `./deploy.sh`（或直接用 `①換密碼.bat`，它會自動部署），線上版才會生效（約 30 秒）。密碼與口令的單一來源是 `APP/src/secrets.js`，遊戲程式（`main.js` / `game.js`）與兩份 README 都由腳本自動同步。
+換完密碼記得部署上線（用 `①換密碼.bat` 會自動部署），線上版才會生效（約 30 秒）。密碼與口令的單一來源是 `APP/src/secrets.js`，遊戲程式（`main.js` / `game.js`）與兩份 README 都由腳本自動同步。
 
 ---
 
