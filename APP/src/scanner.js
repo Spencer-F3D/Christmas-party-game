@@ -353,18 +353,25 @@ export async function startCameraScanner(scanMode = 'game') {
 
   try {
     statusEl.textContent = '正在啟動後置鏡頭...';
+    // getUserMedia 可能永遠不 resolve（權限彈窗被系統吞掉、相機被其他 App 佔用、
+    // iOS 設定拒絕等）。沒有逾時保護的話，使用者會停在「正在啟動…」卡死。
+    // 8 秒內拿不到串流就視為失敗，轉入拍照／手動輸入的 fallback 路徑。
+    const withTimeout = (promise, ms = 8000) => Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('CAMERA_TIMEOUT')), ms))
+    ]);
     let stream = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      stream = await withTimeout(navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: appState.camera.facingMode },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         },
         audio: false
-      });
+      }));
     } catch (_) {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      stream = await withTimeout(navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
     }
 
     appState.camera.stream = stream;
@@ -434,7 +441,10 @@ export async function startCameraScanner(scanMode = 'game') {
 
     appState.camera.rafId = requestAnimationFrame(scanLoop);
   } catch (err) {
-    statusEl.textContent = '⚠️ 鏡頭受環境權限限制未啟動，請點擊「📸 拍照 / 選取相片掃碼」或下方手動輸入';
+    const reason = err && err.message === 'CAMERA_TIMEOUT'
+      ? '相機啟動逾時（權限未回應或相機被占用）'
+      : '鏡頭受環境權限限制未啟動';
+    statusEl.textContent = `⚠️ ${reason}，請點擊「📸 拍照 / 選取相片掃碼」或下方手動輸入`;
   }
 }
 

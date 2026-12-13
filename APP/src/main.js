@@ -10,7 +10,7 @@ import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
          schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner,
          getSyncDiagnostics } from './sync.js';
 import { startCameraScanner, toggleCameraTorch,
-         handleScannedCode } from './scanner.js';
+         openScannerModal, handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
          launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage } from './admin.js';
 import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
