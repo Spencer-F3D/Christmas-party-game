@@ -112,17 +112,27 @@ function Invoke-Deploy {
 
         # 輪詢 GitHub Actions（公開 repo 匿名可查）
         Write-Host '已推送。等待 GitHub 部署（最多 180 秒）…'
+        # 注意：判斷「部署失敗」的那一行不能 throw 在 try 裡面——它會被同層的
+        # catch（原本用來吞網路抖動）一起吞掉，迴圈繼續跑，最後逾時還 return $true，
+        # 操作者看到「部署成功」而網站其實掛了。這裡改用旗標帶出迴圈再 throw。
+        $deployFailed = $false
         for ($i = 0; $i -lt 36; $i++) {
             Start-Sleep 5
             try {
                 $runs = Invoke-RestMethod 'https://api.github.com/repos/Spencer-F3D/Christmas-party-game/actions/runs?per_page=1' -TimeoutSec 10
                 $r = $runs.workflow_runs[0]
                 if ($r.conclusion -eq 'success') { Write-Host '✅ 部署成功！' -ForegroundColor Green; return $true }
-                if ($r.conclusion -eq 'failure') { throw 'GitHub 部署失敗（到 repo 的 Actions 頁看詳情）' }
+                if ($r.conclusion -eq 'failure' -or $r.conclusion -eq 'cancelled' -or $r.conclusion -eq 'timed_out') {
+                    $deployFailed = $true
+                    break
+                }
                 Write-Host "  … 部署中（$($r.status)）" -ForegroundColor DarkGray
             } catch { Write-Host "  … 查詢狀態中" -ForegroundColor DarkGray }
         }
+        if ($deployFailed) { throw 'GitHub 部署失敗（到 repo 的 Actions 頁看詳情）' }
+        # conclusion 為 null 代表工作流還在跑：逾時不是成功，回報 false 讓呼叫端
+        # 顯示「可能還在進行」，而不是斬釘截鐵地說已上線。
         Write-Host '（等待逾時 —— 網站通常已在上線中，稍後重新整理頁面確認。）' -ForegroundColor Yellow
-        return $true
+        return $false
     } finally { Pop-Location }
 }

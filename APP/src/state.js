@@ -45,6 +45,13 @@ export const appState = {
   lastExploreTime: 0,
   lastBeastTime: 0,
   puzzlesSolved: { 1: false, 2: false, 3: false, 4: false },
+  // 勝負判定（V1.4.1）。README 與 index.html 都寫明兩條勝利條件：
+  // 忠良＝破陣（五行真言應驗）；邪教＝破陣前擊殺皇帝。
+  // 過去只實作了前者，刺殺皇帝後畫面只印一句「已倒地」就沒事了。
+  // gameOver 一旦寫入就不再改寫（先達成者勝），altarBroken 用來區分
+  // 「破陣前」與「破陣後」——破陣後才打死皇帝不算邪教勝。
+  altarBroken: false,
+  gameOver: null,
   logs: [],
   toastTimer: null,
   // 場地共享狀態（主持人／全場同步）：護衛連結、陷阱、異獸討伐紀錄。

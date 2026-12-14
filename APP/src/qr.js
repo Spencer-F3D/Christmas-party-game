@@ -273,7 +273,11 @@ export function decodeByteModeFromMatrix(grid, N) {
   const mode = readBits(0, 4);
   if (mode !== 0b0100) return null;
   const charLen = readBits(4, 8);
-  if (charLen <= 0 || charLen > 50 || 12 + charLen * 8 > bits.length) return null;
+  // 長度上限必須跟編碼器一致：buildStandardQrMatrix 在 V3-L 最多寫入 53 位元組
+  // （dataCap 55 − 模式 4bit − 長度 8bit），但解碼器過去硬性拒收 >50 與空字串，
+  // 於是 51～53 位元組的碼「可編不可解」。這裡放寬到 53，空字串則只解出空值
+  // 交給呼叫端以 VALID_QR_TOKENS 過濾（不再在解碼層丟棄合法資料）。
+  if (charLen < 0 || charLen > 53 || 12 + charLen * 8 > bits.length) return null;
   const outBytes = new Uint8Array(charLen);
   for (let i = 0; i < charLen; i++) {
     outBytes[i] = readBits(12 + i * 8, 8);

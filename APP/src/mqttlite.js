@@ -169,8 +169,17 @@ export class MqttLite {
       if (this.lastRx > 0 && Date.now() - this.lastRx > this.keepalive * 2 * 1000) {
         this.closedByUs = false; // 讓 onCloseCb 的 closedByUs 語意維持「非主動關閉」
         this._stopPing();
-        try { this.ws.close(); } catch (_) {}
+        // 只呼叫一次 onCloseCb：過去這裡先 close() 再手動呼叫，而 ws.close()
+        // 會觸發 ws.onclose 裡的第二次呼叫——sync.js 靠 `c !== client` 守衛
+        // 才沒出事（第二次進來時 client 已是 null）。但那個守衛是外部實作細節，
+        // 一旦 sync.js 改寫（例如重連時保留 client 參考）就會變成雙重重連。
+        // 這裡改成「先斷開 ws 並解除它的 onclose，再自己呼叫一次」。
+        const ws = this.ws;
         this.ws = null;
+        if (ws) {
+          try { ws.onclose = null; } catch (_) {}
+          try { ws.close(); } catch (_) {}
+        }
         if (this.onCloseCb) this.onCloseCb({ closedByUs: false });
         return;
       }

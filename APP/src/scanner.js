@@ -47,6 +47,43 @@ export async function toggleCameraTorch() {
   }
 }
 
+/**
+ * 模板比對：在候選令牌中挑最像的一個，同時回報「亞軍」的分數。
+ *
+ * 為什麼需要亞軍：這 62 個令牌的 QR 圖樣彼此極為接近——實測最相近的一對
+ * （PLAYER_01 / PLAYER_19，同為 25×25）相似度高達 0.949，也就是說「猜錯人」
+ * 的分數幾乎和「猜對人」一樣高。單看絕對門檻（舊值 0.76／0.8）等於只要畫面
+ * 不是全黑就配得上，髒污或斜角取樣偏一格就會回報鄰近背號。
+ * 因此改為要求「絕對夠高」且「明顯領先第二名」，寧可回 null 讓使用者重掃。
+ */
+function pickBestToken(sampled, N) {
+  const patterns = getTokenPatterns();
+  let bestToken = null;
+  let bestScore = 0;
+  let secondScore = 0;
+  for (const pat of patterns) {
+    if (pat.N !== N) continue;
+    let match = 0;
+    for (let k = 0; k < N * N; k++) {
+      if (sampled[k] === pat.grid[k]) match++;
+    }
+    const ratio = match / (N * N);
+    if (ratio > bestScore) {
+      secondScore = bestScore;
+      bestScore = ratio;
+      bestToken = pat.token;
+    } else if (ratio > secondScore) {
+      secondScore = ratio;
+    }
+  }
+  return { token: bestToken, score: bestScore, second: secondScore };
+}
+
+// 絕對門檻 0.90（舊 0.76／0.8 太低）＋ 領先亞軍 0.02。0.02 大於單一模組
+// 的權重（1/625 ≈ 0.0016）約 12 倍，足以吃掉雜訊抖動，又不會把真實辨識擋掉。
+const TEMPLATE_MIN_SCORE = 0.90;
+const TEMPLATE_MIN_MARGIN = 0.02;
+
 function findFinderCentersInBinary(bin, size) {
   const candidates = [];
   const checkRatio = (c0, c1, c2, c3, c4) => {
@@ -222,26 +259,12 @@ function decodeOpticalMatrixFromCanvas(ctx, size, statusCallback = null) {
     }
 
     // Template correlation fallback for high-noise frames
-    const patterns = getTokenPatterns();
-    let bestToken = null;
-    let bestScore = 0;
-    for (const pat of patterns) {
-      if (pat.N !== N) continue;
-      let match = 0;
-      for (let k = 0; k < N * N; k++) {
-        if (sampled[k] === pat.grid[k]) match++;
-      }
-      const ratio = match / (N * N);
-      if (ratio > bestScore) {
-        bestScore = ratio;
-        bestToken = pat.token;
-      }
-    }
-    if (bestScore >= 0.76) return bestToken;
+    const best = pickBestToken(sampled, N);
+    if (best.token && best.score >= TEMPLATE_MIN_SCORE
+        && best.score - best.second >= TEMPLATE_MIN_MARGIN) return best.token;
   }
 
   // Bounding box fallback when finder patterns are partially blurred
-  const patterns = getTokenPatterns();
   const windows = [
     [Math.floor(size * 0.12), Math.floor(size * 0.12), Math.floor(size * 0.76), Math.floor(size * 0.76)],
     [Math.floor(size * 0.22), Math.floor(size * 0.22), Math.floor(size * 0.56), Math.floor(size * 0.56)]
@@ -276,12 +299,9 @@ function decodeOpticalMatrixFromCanvas(ctx, size, statusCallback = null) {
       if (!sampled[3 * N + 3] || !sampled[3 * N + (N - 4)] || !sampled[(N - 4) * N + 3]) continue;
       const decoded = decodeByteModeFromMatrix(sampled, N);
       if (decoded && VALID_QR_TOKENS.includes(decoded)) return decoded;
-      for (const pat of patterns) {
-        if (pat.N !== N) continue;
-        let match = 0;
-        for (let k = 0; k < N * N; k++) if (sampled[k] === pat.grid[k]) match++;
-        if (match / (N * N) >= 0.8) return pat.token;
-      }
+      const best = pickBestToken(sampled, N);
+      if (best.token && best.score >= TEMPLATE_MIN_SCORE
+          && best.score - best.second >= TEMPLATE_MIN_MARGIN) return best.token;
     }
   }
   return null;

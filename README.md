@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.2.1
+# 《崑崙迷陣：長生劫》V1.4.0
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -172,7 +172,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 |---|---|---|
 | `KUNLUN_EXPLORE` | 崑崙秘境探索點 | 隨機銀兩／靈草／毒蟲／遭遇（冷卻 30s） |
 | `KUNLUN_MERCHANT` | 迷陣行商 | 買賣兵器護甲丹藥；賣**龍影假面 80 G** |
-| `KUNLUN_BEAST` | 異獸巢穴 | 三階討伐（建議戰力 3/5/8），賞銀 22/42/75 G（冷卻 90s） |
+| `KUNLUN_BEAST` | 異獸巢穴 | 三階討伐（建議戰力 3/5/7），賞銀 22/42/75 G（冷卻 90s） |
 | `KUNLUN_PUZZLE_1` | 東方青龍殘碑 | 答對得秘數 `8` |
 | `KUNLUN_PUZZLE_2` | 南方朱雀殘碑 | 答對得秘數 `既濟` |
 | `KUNLUN_PUZZLE_3` | 西方白虎殘碑 | 答對得秘數 `16` |
@@ -187,14 +187,26 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 - **忠良勝**：湊齊四象殘碑 4 個秘數 ＋ 取得陣眼核心（方士身上）→ 掃 `KUNLUN_ALTAR` → 輸入破陣真言
 - **邪教勝**：在破陣前擊殺皇帝
 
+> 兩條都在 `game.js` 的 `declareVictory` 收斂：判定結果寫進 `appState.gameOver`
+> （先達成者勝，不覆寫），並隨 `roomMeta` 的 `gameOver` / `altarBroken` 一起走
+> retained 房間文件，所以全場與後進場的裝置都會看到同一個結果。
+> 遠端技能打死皇帝時，判定發生在守方裝置採納 `hp = 0` 的那一刻
+> （`sync.js` 的 `handleRemotePlayerUpdate`）——攻擊者的 `damageRemoteSeat`
+> 只改 shard，不會替守方跑本地結算。
+
 ### 傷害結算順序（`game.js` 的 `applyDamage`）
 
-1. **忠魂護駕**連結仍在有效期 → 由玄甲軍代扛，扣血寫回護駕者身上
-2. **護體金鐘**（皇帝天威震懾 180s）→ 完全免疫，並回報襲擊者背號
-3. 都沒有 → 一般扣血，並套用**龍影假面 ×2 承傷**
+1. **護體金鐘**（皇帝天威震懾 180s）→ 完全免疫，並回報襲擊者背號
+2. **忠魂護駕**連結仍在有效期 → 由玄甲軍代扛，扣血寫回護駕者身上
+3. 都沒有 → 一般扣血：`max(1, 原始傷害 − 防禦)`，若承受者戴著**龍影假面**再 ×2
+
+> 金鐘排在護駕之前是刻意的：金鐘是皇帝自己的免死金牌，該先消耗掉，
+> 而不是讓護駕者白白挨一刀。跨裝置的 `damageRemoteSeat`（`sync.js`）採用同一套
+> 順序與同一條公式，防禦值由心跳一併帶上 shard。
 
 負面狀態掛在 `player.debuffs`，每次「消耗行動」由 `processActionDebuffTick` 結算；
-民兵【強健】天賦每隔一次免除發作。
+民兵【強健】天賦每隔一次免除發作。四種狀態每次行動的損血：
+**裂傷 1／普通中毒 1／崑崙奇毒 2／心神不寧 1**（戴龍影假面再 ×2）。
 
 ---
 
@@ -203,7 +215,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 ### 改之前先跑檢查（必做）
 
 ```bash
-python dev/tools/check_all.py        # 七項全綠才算數
+python dev/tools/check_all.py        # 六項全綠才算數
 node dev/tools/check-imports.mjs     # 具名 import / export 對不對得上
 ```
 
@@ -316,6 +328,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.3.5**（候陣無漏版）· 2026-12-13
-修復「候陣營地被繞過」競態：房間探測未完成時報到一律先進候陣營地等發牌，不再被誤當離線局直接發種子牌；換房時探測重新掛起。
+**V1.4.0**（同步歸正版）· 2026-12-14
+修復遠端結算被心跳回滾的系統性競態；另含皇帝天威震懾、倒地自救、發牌一致性等多項修正（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

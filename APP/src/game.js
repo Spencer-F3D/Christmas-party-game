@@ -8,7 +8,7 @@ import { showToast, openModal, switchExclusiveView } from './ui.js';
 import {
   subscribeToRoom, schedulePlayerStateSync, publishAuthoritativeDeal,
   pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat,
-  isDealAuthoritative
+  isDealAuthoritative, applyRoomDocData
 } from './sync.js';
 import { dealSeats, militiaTalentFor } from './seeded.js';
 
@@ -404,13 +404,45 @@ export function getCombatStats(playerObj = appState.player) {
   return { atk, def };
 }
 
-/** 血量上限：戴上龍影假面額外 +3（玄甲軍因此可達 10/10 冒充皇帝）。 */
+/**
+ * 血量上限：戴上龍影假面額外 +3（玄甲軍因此可達 10/10 冒充皇帝）。
+ *
+ * 注意：+3 是由 onDragonMaskEquipped() 直接寫進 player.maxHp 的（戴上加、卸下扣），
+ * 這裡不能再加一次——否則實際上限會變成 +6。本函式只負責「讀出當前上限」，
+ * 並在 maxHp 尚未初始化時回退到職業基礎值。
+ */
 export function effectiveMaxHp(playerObj = appState.player) {
   if (!playerObj) return 6;
   const role = ROLES[playerObj.roleId] || ROLES.ROLE_MILITIA;
-  let maxHp = playerObj.maxHp || role.maxHp || 6;
-  if (hasDragonMaskEquipped(playerObj) && playerObj.maskHpBonusApplied) maxHp += 3;
-  return maxHp;
+  return playerObj.maxHp || role.maxHp || 6;
+}
+
+/**
+ * 勝負判定。規則（README:188、index.html:44）有兩條：
+ *   忠良勝＝五行真言應驗、長生陣破；
+ *   邪教勝＝「破陣前」擊殺皇帝。
+ * 過去只實作了前者，刺殺皇帝後只印一句「已倒地」就結束，邪教等於沒有勝利條件。
+ *
+ * 這裡做成冪等：gameOver 一旦寫入就不再改寫，先達成者勝（破陣後才打死皇帝不算邪教勝，
+ * 因為 altarBroken 已為 true）。結果同時寫進 roomMeta 隨 retained 房間文件全場同步。
+ */
+export function declareVictory(faction, reason) {
+  if (appState.gameOver) return;
+  appState.gameOver = { faction, reason, at: Date.now() };
+  const title = faction === 'good' ? '🏆 忠良陣營勝利・長生陣破' : '💀 邪教陣營勝利・天子殞命';
+  const banner = faction === 'good'
+    ? '🏆 長生陣破！忠良陣營勝利——天子與眾忠良成功生還。'
+    : '💀 天子殞命！邪教陣營奪取長生陣大權——本局結束。';
+  appState.announcement = banner;
+  applyRoomDocData({ announcement: banner });
+  pushLog(banner);
+  try { pushRoomMetaToSync(); } catch (e) { /* 離線單機局無同步通道，靜默略過 */ }
+  renderGameView();
+  openModal(title, `
+    <p style="font-size:1rem; font-weight:700; color:var(--gold-light);">${banner}</p>
+    <p style="font-size:0.86rem; color:var(--text-muted);">${reason}</p>
+    <p style="font-size:0.8rem; color:var(--text-muted);">本局已判定結束，請由主持人收牌並宣布結果。</p>
+  `);
 }
 
 /**
@@ -468,7 +500,14 @@ export async function applyDamage(rawAmount, sourceLabel = '未知傷害') {
 
   p.hp = Math.max(0, p.hp - finalDmg);
   pushLog(`受到【${sourceLabel}】傷害 -${finalDmg} ❤️${masked ? '（龍影假面承受 ×2）' : ''}${stats.def ? `（防禦減免 ${Math.min(stats.def, rawAmount - 1)}）` : ''}。`);
-  if (p.hp <= 0) pushLog('💀 你的體力歸零，已倒地！請尋找太醫或九轉回春丹救援。');
+  if (p.hp <= 0) {
+    pushLog('💀 你的體力歸零，已倒地！請尋找太醫或九轉回春丹救援。');
+    // 邪教勝利條件：破陣前擊殺皇帝（README:188）。只在「皇帝本人被打倒」
+    // 且「陣還沒破」時成立，破陣後皇帝倒下就只是普通倒地。
+    if (p.roleId === 'ROLE_EMPEROR' && !appState.altarBroken) {
+      declareVictory('evil', `天子在長生陣尚未瓦解前倒下（來源：${sourceLabel}）。`);
+    }
+  }
   renderGameView();
   schedulePlayerStateSync(true);
   return finalDmg;
@@ -493,6 +532,11 @@ export function processActionDebuffTick() {
   if (p.debuffs.includes('super_poison')) tickDmg += 2;
   if (p.debuffs.includes('poison')) tickDmg += 1;
   if (p.debuffs.includes('bleed')) tickDmg += 1;
+  // 【心神不寧】原本只有標籤、沒有任何結算，於是巡城尉的鐵鎖緝拿與方士的邪陣獻祭
+  // 都只生效「當下那一下傷害」，之後掛著的 debuff 完全不痛——README 與 data.js
+  // 的文案（「心神不寧＋1 傷害」「行動受限」）因此對不上。這裡比照 poison/bleed
+  // 給它每次行動 1 點，讓它和另外三種負面狀態走同一條結算路徑。
+  if (p.debuffs.includes('confused')) tickDmg += 1;
   if (tickDmg === 0) return;
   if (hasDragonMaskEquipped(p)) tickDmg *= 2;
 
@@ -824,10 +868,14 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
   if (role.id === 'ROLE_ASSASSIN' || role.id === 'ROLE_SHADOW_GUARD') {
     const stats = getCombatStats(p);
     const dmg = stats.atk;
-    const applied = damageRemoteSeat(targetSc, dmg, role.skillName);
-    const dealt = applied
-      ? Math.max(1, Math.round(dmg * (appState.remotePlayers[targetSc]?.dragonMaskEquipped ? 2 : 1)))
-      : dmg;
+    // 先取目標 shard 再結算：顯示的傷害數字必須用與 damageRemoteSeat 相同的
+    // 公式（max(1, raw − 目標防禦)，戴假面再 ×2），否則攻擊者看到「造成 4 點」、
+    // 守方畫面卻只掉 2 點，兩邊對不上。
+    const targetShard = appState.remotePlayers[targetSc];
+    const targetDef = Number(targetShard?.def) || 0;
+    const baseDmg = Math.max(1, dmg - targetDef);
+    const dealt = targetShard?.dragonMaskEquipped ? baseDmg * 2 : baseDmg;
+    damageRemoteSeat(targetSc, dmg, role.skillName);
     pushLog(`🗡️【${role.skillName}】對 #${targetNum} 號造成 ${dealt} 點致命傷害。`);
     return {
       title: `🗡️【${role.skillName}】`,
@@ -888,7 +936,23 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
     }
   }
 
-  const maxSteal = Math.min(22, target?.gold ?? 22);
+  // 目標身上沒錢就偷不到東西：過去 maxSteal 直接吃 target.gold 卻沒設下限，
+  // 目標只有 0～11 G 時仍然「得手」（0 G 也跳出「竊得 0 G」的得手彈窗），
+  // 與技能描述「12～22 G」不符，也讓夜鶯白白消耗一次 120 秒冷卻。
+  const availableGold = target ? (target.gold || 0) : 22;
+  if (target && availableGold < 12) {
+    // 冷卻退回：與 executeRoleSkill「前置不成立就不該付代價」的既定原則一致。
+    p.skillCooldownEnd = 0;
+    pushLog(`🐦‍⬛ 妙手空空無功而返：#${targetNum} 號身上只有 ${availableGold} G，不足 12 G（冷卻已退回）。`);
+    renderGameView();
+    schedulePlayerStateSync(true);
+    return {
+      title: '🐦‍⬛ 妙手空空・空手而回',
+      body: `<p><strong>#${targetNum} 號玩家</strong> 身上只有 <strong>${availableGold} G</strong>，不夠塞牙縫——本次未得手，技能冷卻已退回。</p>`
+    };
+  }
+
+  const maxSteal = Math.min(22, availableGold);
   const minSteal = Math.min(12, maxSteal);
   const goldGain = minSteal + Math.floor(Math.random() * Math.max(1, maxSteal - minSteal + 1));
   p.gold += goldGain;
@@ -915,6 +979,13 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
     openModal('🚫 權限不足', '<p>僅限【皇帝】可頒布天子詔令。</p>');
     return;
   }
+  // 倒地者不能頒詔：與 executeRoleSkill／verifyPuzzleAnswer 的倒地封鎖一致。
+  // 過去只有技能入口 openRoleSkillModal 擋了 hp，這裡漏了，倒地皇帝仍可
+  // 開金鐘／徵召——倒地只能等主持人天恩救援，這是規則的一致性問題。
+  if (p.hp <= 0) {
+    openModal('☠️ 無法行動', '<p>你已倒地，需先由太醫【回春妙手】或主持人天恩救援。</p>');
+    return;
+  }
   if ((p.emperorUsedCount || 0) >= 2) {
     openModal('👑 詔令已用盡', '<p>本局【天子詔令】已施展 2 次。</p>');
     return;
@@ -925,21 +996,31 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
     return;
   }
 
-  const targetNum = presetTargetNum ? String(presetTargetNum).padStart(2, '0') : null;
-  if (!targetNum) {
-    openModal('🎯 尚未指定對象', '<p>虎符徵召需先指定一位玩家背號。</p>');
-    return;
+  // 護體金鐘（shield）作用在自己身上，不需要目標；只有虎符徵召（summon）
+  // 才要求先指定一位玩家背號。過去這裡無條件要求目標，導致皇帝的核心技能
+  // 【天威震懾】永遠彈「尚未指定對象」而無法開啟。
+  let targetNum = null;
+  let targetSc = null;
+  let targetData = null;
+  if (mode !== 'shield') {
+    targetNum = presetTargetNum ? String(presetTargetNum).padStart(2, '0') : null;
+    if (!targetNum) {
+      openModal('🎯 尚未指定對象', '<p>虎符徵召需先指定一位玩家背號。</p>');
+      return;
+    }
   }
   // review-mid #2 + 複審補修：目標存在檢查必須放在扣詔令次數／扣冷卻之前——
   // 過去順序顛倒（檢查在 :928 扣減之後），掃到未報到背號會白白損失一次詔令
   // 加 180 秒冷卻，還彈出「已保留」的失實文案。僅 summon 模式需要目標；
   // shield 分支在下方不受影響（扣減緊接其後，此時已通過全部檢查）。
-  const targetSc = `PLAYER_${targetNum}`;
-  const targetData = appState.remotePlayers[targetSc];
-  if (!targetData) {
-    openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到，虎符無人可徵。詔令次數與冷卻已保留。</p>`);
-    pushLog(`👑【虎符徵召】#${targetNum} 號未報到，詔令未生效（次數與冷卻已保留）。`);
-    return;
+  if (mode !== 'shield') {
+    targetSc = `PLAYER_${targetNum}`;
+    targetData = appState.remotePlayers[targetSc];
+    if (!targetData) {
+      openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到，虎符無人可徵。詔令次數與冷卻已保留。</p>`);
+      pushLog(`👑【虎符徵召】#${targetNum} 號未報到，詔令未生效（次數與冷卻已保留）。`);
+      return;
+    }
   }
 
   p.emperorUsedCount = (p.emperorUsedCount || 0) + 1;
@@ -981,6 +1062,11 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   }
 
   // 探到逆黨：徵召無效，且會向逆黨發出威懾密報。
+  // 這一擊什麼都沒拿到（沒有回血、沒有淨化），依規則不該消耗詔令，
+  // 因此把上方已扣的次數與冷卻退還——與「目標未報到」走同一種處理，
+  // 否則皇帝掃到逆黨反而比掃到空號更虧（空號免費、逆黨要付一次詔令）。
+  p.emperorUsedCount = Math.max(0, (p.emperorUsedCount || 0) - 1);
+  p.skillCooldownEnd = 0;
   applyRemoteSeatPatch(targetSc, {
     remoteEventTs: Date.now(),
     remoteEventMsg: '👁️ 密報：你隱約感應到了當今【天子】的試探目光……'
@@ -1552,6 +1638,14 @@ export async function verifyPuzzleAnswer(idx) {
   const pz = FOUR_SYMBOL_PUZZLES[idx];
   const ans = (document.getElementById('puzzleAnswerInput')?.value || '').trim();
 
+  // 倒地者不能繼續解碑：與 executeRoleSkill／huntBeast 的倒地封鎖一致。
+  // 過去這裡沒有 hp 檢查，倒地玩家可以繼續答題，答錯還會再吃一次反噬傷害
+  // （hp 停在 0，日誌卻一直印「扣 1 點體力」），答對則照樣拓印得分。
+  if (!appState.player || appState.player.hp <= 0) {
+    openModal('☠️ 無法行動', '<p>你已倒地，需先由太醫【回春妙手】或主持人天恩救援。</p>');
+    return;
+  }
+
   if (pz.answers.includes(ans)) {
     appState.puzzlesSolved[idx] = true;
     pushLog(`成功破解【${pz.name}】，拓印秘數「${pz.digit}」！`);
@@ -1612,18 +1706,14 @@ export function verifyAltarMantra() {
 
   const code = (document.getElementById('altarMantraInput')?.value || '').trim();
   if (code === ALTAR_MANTRA) {
+    appState.altarBroken = true;
     pushLog('🎉 6 位五行真言應驗！八門長生陣徹底瓦解，忠良陣營獲得最終勝利！');
-    // L8：破陣成功把全場進度推上線。pushRoomMetaToSync 會透過 sanitizeRoomMeta
-    // 帶上 puzzlesSolved（含本次破陣後仍為 true 的四碑狀態），retained 房間文件
-    // 讓任何裝置重整／後進場都拿得到，破陣進度不再因頁面重整歸零。
-    // 取捨：roomMeta 沒有事件通道，其他裝置不會因此彈出「已破陣」提示，
-    // 只保證進度持久化；全場慶祝彈窗留給主持人公告（announcement）管道。
-    try { pushRoomMetaToSync(); } catch (e) { /* 離線單機局無同步通道，靜默略過 */ }
-    openModal('🏆 長生陣破・天地清明！', `
-      <p style="font-size:0.95rem; color:var(--gold-light); font-weight:700;">
-        五行真言共鳴八門陣眼，崑崙迷陣應聲瓦解！天子與眾忠良成功生還！
-      </p>
-    `);
+    // 忠良勝利條件（README:188）：破陣即勝。declareVictory 會寫入
+    // appState.gameOver、把結果與 puzzlesSolved／altarBroken 一起掛上 roomMeta
+    // 隨 retained 房間文件全場同步，並彈出勝負視窗。
+    // 過去這裡只開一個「長生陣破」的說明彈窗，勝負狀態完全沒有記錄，
+    // 於是破陣後照樣可以繼續打、刺殺皇帝也照樣只顯示「已倒地」。
+    declareVictory('good', '五行真言應驗，八門長生陣瓦解。');
   } else {
     openModal('⚠️ 真言有誤', '<p>陣眼祭壇毫無動靜，請確認 6 位五行真言後再試。</p>');
   }

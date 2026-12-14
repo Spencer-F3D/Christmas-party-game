@@ -86,11 +86,21 @@ if [[ -n "$TAG" ]]; then
 fi
 
 step "推送到 GitHub"
+# 注意：`git push … | grep … || true` 會把 push 的失敗一起吞掉——grep 找不到關鍵字
+# 就回 1，`|| true` 把它抹平，於是「推送失敗」照樣印出「已推送」。
+# 改成先取 push 的退出碼（PIPESTATUS[0]），失敗就 fail；輸出仍然過濾過再顯示。
 if [[ -n "$TAG" ]]; then
-  git push origin HEAD "refs/tags/${TAG}" 2>&1 | grep -E "main|tag|error" || true
+  set +e
+  git push origin HEAD "refs/tags/${TAG}" 2>&1 | grep -E "main|tag|error"
+  PUSH_RC=${PIPESTATUS[0]}
+  set -e
 else
-  git push origin HEAD 2>&1 | grep -E "main|error" || true
+  set +e
+  git push origin HEAD 2>&1 | grep -E "main|error"
+  PUSH_RC=${PIPESTATUS[0]}
+  set -e
 fi
+[[ "$PUSH_RC" == "0" ]] || fail "推送失敗（git push 退出碼 ${PUSH_RC}）—— 檢查網路與 gh auth login 狀態"
 ok "已推送"
 
 # ── 5. 等 Pages 部署 ───────────────────────────────────

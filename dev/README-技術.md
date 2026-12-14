@@ -87,7 +87,7 @@ python -m http.server 8080 --directory APP      # 任何靜態伺服器都行，
 |---|---|---|
 | `KUNLUN_EXPLORE` | 探索 | 隨機獲得銀兩／靈草／毒蟲／遭遇（冷卻 30s） |
 | `KUNLUN_MERCHANT` | 行商 | 買賣裝備、丹藥、材料，也賣**龍影假面（80 G，玄甲軍冒充血量用）** |
-| `KUNLUN_BEAST` | 異獸巢穴 | 三階討伐（建議戰力 3／5／8），勝利得 22／42／75 G＋掉落（冷卻 90s） |
+| `KUNLUN_BEAST` | 異獸巢穴 | 三階討伐（建議戰力 3／5／7），勝利得 22／42／75 G＋掉落（冷卻 90s） |
 | `KUNLUN_PUZZLE_1` | 東方青龍 | 答對得秘數 `8` |
 | `KUNLUN_PUZZLE_2` | 南方朱雀 | 答對得秘數 `既濟` |
 | `KUNLUN_PUZZLE_3` | 西方白虎 | 答對得秘數 `16` |
@@ -121,6 +121,7 @@ python -m http.server 8080 --directory APP      # 任何靜態伺服器都行，
 
 負面狀態（裂傷／中毒／奇毒／心神不寧）掛在 `player.debuffs`，每次「消耗行動」時由
 `processActionDebuffTick` 結算；民兵的【強健】天賦每隔一次免除發作。
+各狀態每次行動損血：裂傷 1／普通中毒 1／崑崙奇毒 2／心神不寧 1（龍影假面再 ×2）。
 
 ---
 
@@ -329,7 +330,7 @@ node dev/tools/check-imports.mjs       # import / export 對不對得上
    → 對派對遊戲而言可接受（防君子不防小人）；若要辦正式比賽，需改成後端驗證。
 
 2. **使用公開 MQTT 測試代理，沒有隱私保證**
-   主代理 `wss://broker.hivemq.com:8884/mqtt`（備援 `wss://broker.emqx.io:8084/mqtt`）都免費、免註冊，但任何知道主題規則的人都能訂閱同一房間。主題含 `kunlun-maze/v1` 前綴，對派對用途可接受；正式比賽請自架 broker（改 `src/sync.js` 的 `DEFAULT_BROKERS` 常數即可）。
+   主代理 `wss://broker.hivemq.com:8884/mqtt`（備援 `wss://broker.emqx.io:8084/mqtt`）都免費、免註冊，但任何知道主題規則的人都能訂閱同一房間。主題含 `kunlun-maze/v2` 前綴（見 `src/sync.js` 的 `TOPIC_ROOT`），對派對用途可接受；正式比賽請自架 broker（改 `src/sync.js` 的 `DEFAULT_BROKERS` 常數即可）。
    **房間局號是唯一的隔離手段**：兩場同時開又都用預設 `KL2026`，會互相看到對方的牌。
    **換代理前務必確認它支援 retained 訊息**（見 §2.5）：EMQX 不支援，換成它會讓後進場的手機永遠拿不到牌。
 

@@ -59,6 +59,9 @@ document.addEventListener('change', (e) => {
   if (inp) {
     const rId = inp.dataset.roleCountInput;
     appState.roleCounts[rId] = Math.max(0, Math.min(40, parseInt(inp.value, 10) || 0));
+    // 與 adjust-role-count 同因：改了數字輸入框也要重算座位表，否則總人數與
+    // 底牌表／監控頁對不上（見上面 adjust-role-count 的說明）。
+    applyLocalFallbackDeal();
     openAdminConsoleModal('roles');
     return;
   }
@@ -162,9 +165,13 @@ document.addEventListener('click', (e) => {
       if (eq) {
         appState.player.equipment[slotKey] = null;
         addInventoryItem({ ...eq, qty: 1 });
+        // 卸下龍影假面時必須把 maxHp 的 +3 還原（戴上時由 onDragonMaskEquipped
+        // 加過），否則卸下後仍保有 13/13 的超額上限，等於永久白賺 3 點血量。
+        // 過去只有 equip-item 有呼叫這個 hook，unequip-slot 漏了。
+        onDragonMaskEquipped(appState.player);
         closeModal();
         renderGameView();
-        schedulePlayerStateSync();
+        schedulePlayerStateSync(true);
         showToast(`已卸下【${eq.name}】`);
       }
     } else if (action === 'equip-item') {
@@ -230,6 +237,14 @@ document.addEventListener('click', (e) => {
         showToast(`☠️ 已對 #${appState.scannedTargetNum} 號玩家下毒`);
         // 下毒成功才消耗，繼續落到下方共用扣量段。
       } else if (item.id === 'heal_pill') {
+        // 倒地（hp 歸 0）不能靠自己吃藥站起來：技能（game.js executeRoleSkill）
+        // 與討伐（game.js huntBeast）都已封鎖倒地者行動，道具這條路過去漏了，
+        // 變成「倒地 → 吃一顆九轉回春丹 → 直接復活」繞過主持人裁決。
+        // 太醫的【回春妙手】與主持人的天恩仍可救人，救援管道沒有被堵死。
+        if (p.hp <= 0) {
+          showToast('☠️ 你已倒地，無法自行服藥——需太醫【回春妙手】或主持人天恩救援');
+          return;
+        }
         p.hp = Math.min(p.maxHp, p.hp + 2);
         p.debuffs = p.debuffs.filter(d => d !== 'bleed');
         pushLog('服用【九轉回春丹】，體力 +2 且解除【裂傷】！');
@@ -388,6 +403,10 @@ document.addEventListener('click', (e) => {
       const delta = parseInt(target.dataset.delta, 10) || 0;
       const curr = appState.roleCounts[rId] || 0;
       appState.roleCounts[rId] = Math.max(0, Math.min(MAX_PLAYERS, curr + delta));
+      // 人數一改，座位表就必須跟著重算：過去只更新 roleCounts 就重繪，
+      // 於是頂部總人數變成 21、底牌表與監控頁卻還是舊的 20 人發牌，
+      // 主持人得再按一次「一鍵隨機分配」才會對上（而那一鍵會真的重發全場牌）。
+      applyLocalFallbackDeal();
       openAdminConsoleModal('roles');
     } else if (action === 'apply-custom-count') {
       // 自訂人數快捷欄：任意 6～40 人都能一鍵配置。
@@ -422,6 +441,10 @@ document.addEventListener('click', (e) => {
       if (preset === '0') {
         Object.keys(appState.roleCounts).forEach(k => { appState.roleCounts[k] = 0; });
         appState.totalPlayers = MIN_PLAYERS;
+        // 「全部歸零」必須把舊發牌一起清掉。過去只清 roleCounts，seatAssignments
+        // 仍留著上一份 20 人底牌，於是底牌表／監控頁顯示的還是舊牌，而
+        // 「一鍵隨機分配」又因總人數 0 < MIN_PLAYERS 被擋，卡在無法收拾的半成品。
+        appState.seatAssignments = {};
       } else {
         // 五檔人數配置集中在 data.js 的 ROLE_PRESETS，這裡只做套用，
         // 免得預設值散在兩個檔案裡互相打架。

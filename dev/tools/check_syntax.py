@@ -35,9 +35,11 @@ def main() -> int:
     if not node:
         # Not a failure: the checks must stay runnable on a machine with only
         # Python. Say so loudly rather than silently passing as if verified.
+        # 回 2（SKIP）而不是 0：回 0 會讓 check_all.py 印出 "ALL CHECKS PASSED"，
+        # 把「根本沒檢查語法」當成「語法全部正確」——這正是本工具最想防的白屏類錯誤。
         print("SKIP — node not found on PATH; syntax check could not run.")
         print("       This is NOT a pass. Install Node.js to enable it.")
-        return 0
+        return 2
 
     files = sorted(SRC.glob("*.js")) + sorted(TOOLS.glob("*.mjs"))
     if not files:

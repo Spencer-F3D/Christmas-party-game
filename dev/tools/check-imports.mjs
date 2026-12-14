@@ -32,6 +32,82 @@ function lineOf(src, index) {
   return src.slice(0, index).split('\n').length;
 }
 
+// 「有沒有用到」必須看程式碼，不能看註解與字串。
+// 之前直接用 /\bname\b/ 掃全文，於是「註解裡提到某個名字」或「字串裡出現某個名字」
+// 都會被當成已使用，真正的孤兒 import（改名後忘記刪）就永遠抓不到。
+// 這裡把區塊註解、行註解、單／雙引號字串、樣板字串清成空白（保留換行與長度，
+// 行號才不會跑掉），再做比對。粗略剝除對這個用途足夠，且不會誤判成語法錯誤。
+function stripCommentsAndStrings(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+    if (ch === '/' && next === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += src.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop;
+    } else if (ch === '/' && next === '/') {
+      const end = src.indexOf('\n', i);
+      const stop = end === -1 ? n : end;
+      out += ' '.repeat(stop - i);
+      i = stop;
+    } else if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === ch) { j++; break; }
+        j++;
+      }
+      out += src.slice(i, j).replace(/[^\n]/g, ' ');
+      i = j;
+    } else if (ch === '`') {
+      // 樣板字串：字面部分清掉，但 ${ … } 裡的插值是真正的程式碼，
+      // 必須原樣保留——否則 `${renderQrSvg(code)}` 這種用法會被誤報成孤兒 import。
+      out += ' ';
+      let j = i + 1;
+      let literalStart = j;
+      while (j < n) {
+        if (src[j] === '\\') { j += 2; continue; }
+        if (src[j] === '`') {
+          out += src.slice(literalStart, j).replace(/[^\n]/g, ' ');
+          j++;
+          break;
+        }
+        if (src[j] === '$' && src[j + 1] === '{') {
+          out += src.slice(literalStart, j).replace(/[^\n]/g, ' ');
+          // 取出整個插值（含大括號），用同一支函式再清一次裡面的字串／註解。
+          let depth = 0;
+          let k = j + 1; // 指向 '{'
+          while (k < n) {
+            if (src[k] === '{') depth++;
+            else if (src[k] === '}') { depth--; if (depth === 0) { k++; break; } }
+            else if (src[k] === '"' || src[k] === "'") {
+              const q = src[k]; k++;
+              while (k < n) { if (src[k] === '\\') { k += 2; continue; } if (src[k] === q) { k++; break; } k++; }
+              continue;
+            }
+            k++;
+          }
+          out += stripCommentsAndStrings(src.slice(j, k));
+          j = k;
+          literalStart = j;
+          continue;
+        }
+        j++;
+      }
+      if (literalStart < j) out += src.slice(literalStart, j).replace(/[^\n]/g, ' ');
+      i = j;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
+
 let problems = 0;
 const unused = [];
 
@@ -50,7 +126,7 @@ for (const f of files) {
     }
 
     // 反向檢查：import 了卻沒用到，通常是改名後留下的孤兒。
-    const body = src.replace(m[0], '');
+    const body = stripCommentsAndStrings(src.replace(m[0], ''));
     for (const w of wanted) {
       if (!new RegExp(`\\b${w}\\b`).test(body)) unused.push(`${f}: ${w} (from ./${target})`);
     }

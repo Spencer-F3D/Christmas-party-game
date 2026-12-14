@@ -2,7 +2,8 @@ import { appState } from './state.js';
 import { ROLES } from './data.js';
 import { showToast, switchExclusiveView } from './ui.js';
 import { renderGameView, pushLog, populateSeatDropdown,
-         applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp } from './game.js';
+         applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp,
+         getCombatStats, declareVictory } from './game.js';
 import { refreshAdminMonitorIfOpen } from './admin.js';
 import { MqttLite, topicMatches } from './mqttlite.js';
 
@@ -549,6 +550,21 @@ export function applyRoomDocData(data) {
       appState.puzzlesSolved[k] = Boolean(appState.puzzlesSolved[k]) || Boolean(data.roomMeta.puzzlesSolved[k]);
     }
   }
+  // 勝負結果同樣放在 metaSeq 門檻之外：它是單向旗標，OR 合併冪等，
+  // 本機 metaSeq 較高（離線期間本地推過 roomMeta）時也不該錯過全場結果。
+  // 過去這兩個欄位根本沒有上線，於是只有達成勝利的那台裝置知道結束了。
+  if (data.roomMeta) {
+    if (data.roomMeta.altarBroken) appState.altarBroken = true;
+    if (data.roomMeta.gameOver && !appState.gameOver) {
+      appState.gameOver = data.roomMeta.gameOver;
+      const go = appState.gameOver;
+      const banner = go.faction === 'good'
+        ? '🏆 長生陣破！忠良陣營勝利——天子與眾忠良成功生還。'
+        : '💀 天子殞命！邪教陣營奪取長生陣大權——本局結束。';
+      pushLog(banner);
+      showToast(banner);
+    }
+  }
 
   updateRoomStatusBanner();
   populateSeatDropdown();
@@ -608,6 +624,9 @@ function mergeRoomMetaPerKey(local, remote) {
     guardLinks: mergeMap(local.guardLinks, remote.guardLinks),
     siteTraps: mergeMap(local.siteTraps, remote.siteTraps),
     beastHuntLog: dedupeLog(local.beastHuntLog, remote.beastHuntLog),
+    // 勝負結果是單向旗標，只做 OR 合併：先達成者勝，後到的重複結果不會翻盤。
+    altarBroken: !!local.altarBroken || !!remote.altarBroken,
+    gameOver: local.gameOver || remote.gameOver || null,
     metaSeq: Math.max(local.metaSeq || 0, remote.metaSeq || 0)
   };
 }
@@ -626,6 +645,13 @@ function sanitizeRoomMeta() {
     siteTraps: appState.roomMeta.siteTraps || {},
     beastHuntLog: (appState.roomMeta.beastHuntLog || []).slice(0, 30),
     puzzlesSolved: appState.puzzlesSolved || { 1: false, 2: false, 3: false, 4: false },
+    // 勝負結果是「這個房間」的全場共識，必須隨房間文件走：
+    // 否則只有達成勝利的那一台裝置知道結束了，其他裝置照樣繼續玩，
+    // 後進場或重整整頁的人更是完全看不到結果。兩者都是單向旗標
+    // （gameOver 由 null 變物件、altarBroken 由 false 變 true），
+    // 採納端只做「有就採用」的 OR 合併，不會回退。
+    altarBroken: !!appState.altarBroken,
+    gameOver: appState.gameOver || null,
     metaSeq: appState.roomMeta.metaSeq
   };
 }
@@ -699,6 +725,13 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
     if (typeof remoteData.hp === 'number' && remoteData.hp !== p.hp) {
       p.hp = Math.max(0, Math.min(p.maxHp || 6, remoteData.hp));
       adopted = true;
+      // 邪教勝利（遠端路徑）：別人把我打死時，勝利判定只會發生在守方裝置上
+      // ——攻擊者的 damageRemoteSeat 只改 shard，不會跑我的 applyDamage。
+      // 因此在採納 hp 歸零的這一刻補上判定，否則皇帝被刺殺後只有攻擊者
+      // 那邊「看起來」贏了，皇帝手機上什麼事都沒發生。
+      if (p.hp <= 0 && p.roleId === 'ROLE_EMPEROR' && !appState.altarBroken) {
+        declareVictory('evil', '天子在長生陣尚未瓦解前倒下（遠端技能擊殺）。');
+      }
     }
     if (typeof remoteData.gold === 'number' && remoteData.gold !== p.gold) {
       p.gold = remoteData.gold;
@@ -719,6 +752,18 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
     if (remoteData.imperialShieldUntil !== undefined
         && remoteData.imperialShieldUntil !== p.imperialShieldUntil) {
       p.imperialShieldUntil = remoteData.imperialShieldUntil;
+      adopted = true;
+    }
+    // 龍影假面的「+3 已套用」旗標必須跟著血量上限一起採納，否則另一台裝置
+    // 重新載入後會出現「戴著假面但上限沒 +3」或「卸下時再扣 3 點」的不一致。
+    if (remoteData.maskHpBonusApplied !== undefined
+        && remoteData.maskHpBonusApplied !== p.maskHpBonusApplied) {
+      p.maskHpBonusApplied = remoteData.maskHpBonusApplied;
+      adopted = true;
+    }
+    if (typeof remoteData.maxHp === 'number' && remoteData.maxHp > 0 && remoteData.maxHp !== p.maxHp) {
+      p.maxHp = remoteData.maxHp;
+      p.hp = Math.min(p.hp, p.maxHp);
       adopted = true;
     }
     if (remoteData.remoteEventMsg) {
@@ -866,11 +911,19 @@ export function schedulePlayerStateSync(immediate = false) {
       faction: ROLES[p.roleId]?.faction || 'good',
       hp: p.hp,
       maxHp: p.maxHp,
+      // 防禦值必須上線，遠端傷害才能算出與本地一致的結果。過去 shard 沒有這個
+      // 欄位，damageRemoteSeat 只能「不扣防禦」硬算，於是同一發攻擊在攻擊者畫面
+      // 與守方畫面上數字不同（本地 applyDamage 是 max(1, raw - def)）。
+      def: getCombatStats(p).def,
       gold: p.gold,
       equipCount,
       debuffs: p.debuffs,
       disguiseMode: appState.disguiseMode,
       dragonMaskEquipped: Object.values(p.equipment || {}).some(eq => eq && eq.id === 'ITEM_DRAGON_MASK'),
+      // 龍影假面會把 maxHp 實體 +3（見 game.js onDragonMaskEquipped），但心跳過去
+      // 只送 dragonMaskEquipped 旗標、不送「+3 是否已套用」，於是換裝置或重新載入後
+      // 旗標是 true、maxHp 卻是基礎值，補血上限少 3 點，卸下時又會被再扣一次 3 點。
+      maskHpBonusApplied: !!p.maskHpBonusApplied,
       skillCooldownEnd: p.skillCooldownEnd || 0,
       emperorUsedCount: p.emperorUsedCount || 0,
       imperialShieldUntil: p.imperialShieldUntil || 0,
@@ -1049,7 +1102,9 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
     const guard = appState.remotePlayers[link.guardSeat];
     if (guard && (guard.hp || 0) > 1) {
       // 龍影假面的 ×2 承受加倍跟著「實際挨打的人」走，與本地版一致。
-      const guardDmg = Math.max(1, Math.round(rawAmount * (guard.dragonMaskEquipped ? 2 : 1)));
+      // 本地版（game.js applyDamage 的護駕分支）對代扛傷害不套用防禦減免，
+      // 這裡也必須一樣——否則同一發攻擊在兩台裝置上算出不同數字。
+      const guardDmg = guard.dragonMaskEquipped ? rawAmount * 2 : rawAmount;
       applyRemoteSeatPatch(link.guardSeat, {
         hp: Math.max(0, (guard.hp || 0) - guardDmg),
         lastDamageAt: Date.now(),
@@ -1074,8 +1129,16 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
     }
   }
 
-  const mult = prev.dragonMaskEquipped ? 2 : 1;
-  const dmg = Math.max(1, Math.round(rawAmount * mult));
+  // (c) 一般結算：公式必須與本地版 applyDamage 逐字一致——
+  //     finalDmg = max(1, raw − 防禦)；戴龍影假面再 ×2。
+  //     過去這裡寫成 max(1, round(raw × mult))、完全不扣防禦，於是同一發技能
+  //     在攻擊者畫面（本地公式）與守方畫面（遠端公式）算出不同傷害，
+  //     高防職業（玄甲軍 3 防）在跨裝置時等於沒有防禦。
+  //     防禦值由守方心跳帶上 shard（見 schedulePlayerStateSync 的 def 欄位），
+  //     舊 shard 沒有 def 時回退 0（＝舊行為，不會更糟）。
+  const def = Number(prev.def) || 0;
+  const baseDmg = Math.max(1, rawAmount - def);
+  const dmg = prev.dragonMaskEquipped ? baseDmg * 2 : baseDmg;
   const nextHp = Math.max(0, (prev.hp || 0) - dmg);
   return applyRemoteSeatPatch(seatCode, {
     hp: nextHp,

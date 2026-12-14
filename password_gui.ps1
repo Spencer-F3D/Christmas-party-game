@@ -27,7 +27,11 @@ function Write-Secrets {
     param([hashtable]$Values, [hashtable]$Old)
     $src = Get-Content $secretsPath -Raw -Encoding UTF8
     foreach ($n in 'ADMIN_PASSWORD','CHEAT_SCAN_PASSWORD','ALTAR_MANTRA') {
-        $src = $src -replace ("export const {0} = '[^']*';" -f [regex]::Escape($n)), ("export const {0} = '{1}';" -f $n, $Values[$n])
+        # -replace 的第二參數是「替代模板」：$& / $1 / $0 會被展開成匹配內容或群組，
+        # 密碼裡打 $& 就會寫進一段莫名其妙的字串（實測會膨脹成整行 pattern）。
+        # 先用字串方法把 $ 換成 $$（模板轉義），送進 -replace 才會被當成字面 $。
+        $safe = ([string]$Values[$n]).Replace('$', '$$')
+        $src = $src -replace ("export const {0} = '[^']*';" -f [regex]::Escape($n)), ("export const {0} = '{1}';" -f $n, $safe)
     }
     [System.IO.File]::WriteAllText($secretsPath, $src, (New-Object System.Text.UTF8Encoding($false)))
     foreach ($doc in @((Join-Path $root 'README.md'), (Join-Path $root 'dev\README-技術.md'))) {
@@ -67,13 +71,22 @@ $cur = Read-Current
       <Border Background="#FFFDF7" BorderBrush="#D9C9A8" BorderThickness="1" CornerRadius="6" Padding="18,12">
         <StackPanel>
           <TextBlock Text="⚙️ 管理員總控台密碼" FontSize="14" FontWeight="Bold" Foreground="#3D2C14"/>
-          <TextBox x:Name="AdminBox" FontSize="15" Height="34" Margin="0,4,0,0"/>
+          <Grid Margin="0,4,0,0">
+            <PasswordBox x:Name="AdminBox" FontSize="15" Height="34"/>
+            <TextBox x:Name="AdminPlain" FontSize="15" Height="34" Visibility="Collapsed"/>
+          </Grid>
           <TextBlock x:Name="AdminCur" FontSize="11" Foreground="#9A8A6E" Margin="0,3,0,10"/>
           <TextBlock Text="⚡ 快捷掃碼解鎖碼" FontSize="14" FontWeight="Bold" Foreground="#3D2C14"/>
-          <TextBox x:Name="ScanBox" FontSize="15" Height="34" Margin="0,4,0,0"/>
+          <Grid Margin="0,4,0,0">
+            <PasswordBox x:Name="ScanBox" FontSize="15" Height="34"/>
+            <TextBox x:Name="ScanPlain" FontSize="15" Height="34" Visibility="Collapsed"/>
+          </Grid>
           <TextBlock x:Name="ScanCur" FontSize="11" Foreground="#9A8A6E" Margin="0,3,0,10"/>
           <TextBlock Text="🔥 破陣真言（6 位數字）" FontSize="14" FontWeight="Bold" Foreground="#3D2C14"/>
-          <TextBox x:Name="MantraBox" FontSize="15" Height="34" Margin="0,4,0,0"/>
+          <Grid Margin="0,4,0,0">
+            <PasswordBox x:Name="MantraBox" FontSize="15" Height="34"/>
+            <TextBox x:Name="MantraPlain" FontSize="15" Height="34" Visibility="Collapsed"/>
+          </Grid>
           <TextBlock x:Name="MantraCur" FontSize="11" Foreground="#9A8A6E" Margin="0,3,0,0"/>
         </StackPanel>
       </Border>
@@ -96,23 +109,55 @@ $reader = New-Object System.Xml.XmlNodeReader $xaml
 $win = [Windows.Markup.XamlReader]::Load($reader)
 
 $boxes = @{ ADMIN_PASSWORD = $win.FindName('AdminBox'); CHEAT_SCAN_PASSWORD = $win.FindName('ScanBox'); ALTAR_MANTRA = $win.FindName('MantraBox') }
+$plains = @{ ADMIN_PASSWORD = $win.FindName('AdminPlain'); CHEAT_SCAN_PASSWORD = $win.FindName('ScanPlain'); ALTAR_MANTRA = $win.FindName('MantraPlain') }
 $curs  = @{ ADMIN_PASSWORD = $win.FindName('AdminCur'); CHEAT_SCAN_PASSWORD = $win.FindName('ScanCur'); ALTAR_MANTRA = $win.FindName('MantraCur') }
+
+# 讀出「目前畫面上真正輸入的值」：顯示狀態下看 TextBox，隱藏狀態下看 PasswordBox。
+# 這兩個控制項是互相鏡像的，任何時候只有一個是可見的。
+# 注意 PasswordBox 沒有 .Text 屬性（只有 .Password）；寫成 .Text 在非嚴格模式下
+# 會安靜地拿到 $null，於是隱藏狀態下儲存會寫進空字串——這裡必須用 .Password。
+function Get-BoxValue {
+    param([string]$Name)
+    if ($script:plainShown) { return [string]$plains[$Name].Text }
+    return [string]$boxes[$Name].Password
+}
+
+# 把值同時寫進兩個控制項，讓切換顯示／隱藏不會丟掉剛打的內容。
+function Set-BoxValue {
+    param([string]$Name, [string]$Value)
+    $boxes[$Name].Password = $Value
+    $plains[$Name].Text = $Value
+}
+
 foreach ($n in $boxes.Keys) {
-    $boxes[$n].Text = [string]$cur[$n]
+    Set-BoxValue -Name $n -Value ([string]$cur[$n])
     $curs[$n].Text  = "目前：$($cur[$n])"
 }
 
+$script:plainShown = $false
+
 $win.FindName('ShowBtn').Add_Click({
+    # 原本這裡只切換下方「目前：…」的說明文字，輸入框本身是 TextBox，
+    # 密碼從頭到尾都以明碼顯示——按鈕等於沒有作用。
+    # 現在輸入框改成 PasswordBox（圓點遮蔽），按鈕真正切換 PasswordBox／TextBox。
     $script:plainShown = -not $script:plainShown
-    if ($script:plainShown) {
-        foreach ($n in $boxes.Keys) { $curs[$n].Text = "目前：$($cur[$n])" }
-    } else {
-        foreach ($n in $boxes.Keys) { $curs[$n].Text = "目前：已隱藏（按 👁 再顯示）" }
+    foreach ($n in $boxes.Keys) {
+        if ($script:plainShown) {
+            $plains[$n].Text = $boxes[$n].Password
+            $plains[$n].Visibility = 'Visible'
+            $boxes[$n].Visibility = 'Collapsed'
+            $curs[$n].Text = "目前：$($cur[$n])"
+        } else {
+            $boxes[$n].Password = $plains[$n].Text
+            $boxes[$n].Visibility = 'Visible'
+            $plains[$n].Visibility = 'Collapsed'
+            $curs[$n].Text = "目前：已隱藏（按 👁 再顯示）"
+        }
     }
 })
 
 $win.FindName('RandomBtn').Add_Click({
-    foreach ($n in $boxes.Keys) { $boxes[$n].Text = New-Random -Name $n }
+    foreach ($n in $boxes.Keys) { Set-BoxValue -Name $n -Value (New-Random -Name $n) }
     $win.FindName('Status').Text = "已產生隨機密碼（還沒生效——按「儲存並上線網站」才會套用）。"
 })
 
@@ -121,7 +166,7 @@ $win.FindName('SaveBtn').Add_Click({
     try {
         $btn = $win.FindName('SaveBtn'); $status = $win.FindName('Status')
         $vals = @{}
-        foreach ($n in $boxes.Keys) { $vals[$n] = $boxes[$n].Text.Trim() }
+        foreach ($n in $boxes.Keys) { $vals[$n] = (Get-BoxValue -Name $n).Trim() }
         foreach ($pair in @(
             @{n='ADMIN_PASSWORD';      label='管理員總控台密碼'},
             @{n='CHEAT_SCAN_PASSWORD'; label='快捷掃碼解鎖碼'},

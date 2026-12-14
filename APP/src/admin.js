@@ -281,17 +281,31 @@ export function runUiSelfCheck() {
 
   const reportBox = document.getElementById('selfCheckReportBox');
   if (reportBox) {
+    // 結論必須由 unmapped 決定：過去標題無條件寫「✅ 通過」，即使掃到
+    // 未綁定的 data-action 也只在一行小字裡顯示「異常按鈕數：1 個」，
+    // 主持人看到大大的綠字就以為沒事——自檢等於失去意義。
+    const passed = unmapped.length === 0;
+    const headline = passed
+      ? '✅ 全介面按鈕與事件委派自檢通過！'
+      : `❌ 自檢失敗：${unmapped.length} 個按鈕沒有對應的處理器`;
+    const unmappedList = passed ? '' : `
+      <div style="color:#fca5a5; margin-top:4px; font-family:monospace; word-break:break-all;">
+        未綁定動作：${Array.from(new Set(unmapped)).map(a => `data-action="${a}"`).join('、')}
+      </div>`;
     reportBox.innerHTML = `
-      <div style="color:#86efac; font-weight:800; margin-bottom:4px;">✅ 全介面按鈕與事件委派自檢通過！</div>
+      <div style="color:${passed ? '#86efac' : '#fca5a5'}; font-weight:800; margin-bottom:4px;">${headline}</div>
       <div>• 目前 DOM 掃描互動按鈕總數：<strong>${allActionEls.length} 個</strong></div>
       <div>• 已註冊標準動作處理器：<strong>${handledActions.size} 項</strong></div>
-      <div>• 未綁定異常按鈕數：<strong>${unmapped.length} 個</strong></div>
+      <div>• 未綁定異常按鈕數：<strong style="color:${passed ? 'inherit' : '#fca5a5'};">${unmapped.length} 個</strong></div>
+      ${unmappedList}
       <div>• QR Code 編碼標準：<strong>ISO/IEC 18004 V2-L (25×25) / V3-L (29×29) + Reed-Solomon ECC + 4x Quiet Zone</strong></div>
       <div>• 雙軌掃描引擎：<strong>原生 BarcodeDetector ＋ 純 JS Finder 1:1:3:1:1 透視矩陣解碼器</strong></div>
       <div>• 同步引擎狀態：<strong>${describeSyncMode()}</strong></div>
     `;
   }
-  showToast('🩺 全介面按鈕自檢全部通過！');
+  showToast(unmapped.length === 0
+    ? '🩺 全介面按鈕自檢全部通過！'
+    : `⚠️ 自檢發現 ${unmapped.length} 個未綁定按鈕，詳見報告`);
 }
 
 /**

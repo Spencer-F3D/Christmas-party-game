@@ -25,6 +25,10 @@ try {
     if ($ok) {
         Write-Host ""
         Write-Host "✅ 已上線！瀏覽器可能會快取舊版，看不到新內容時請重新整理頁面。" -ForegroundColor Green
+    } else {
+        Write-Host ""
+        Write-Host "⚠️ 已推送，但 180 秒內沒等到 GitHub 部署完成（不是失敗，是還在跑）。" -ForegroundColor Yellow
+        Write-Host "    稍等 1-2 分鐘後開網站確認；一直沒更新就到 Actions 頁看狀況。"
     }
 } catch {
     Write-Host ""
