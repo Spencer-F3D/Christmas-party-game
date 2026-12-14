@@ -3,7 +3,7 @@ import { ROLES } from './data.js';
 import { showToast, switchExclusiveView } from './ui.js';
 import { renderGameView, pushLog, populateSeatDropdown,
          applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp,
-         getCombatStats, declareVictory } from './game.js';
+         getCombatStats, declareVictory, resetRoundState } from './game.js';
 import { refreshAdminMonitorIfOpen } from './admin.js';
 import { MqttLite, topicMatches } from './mqttlite.js';
 
@@ -342,6 +342,10 @@ export async function subscribeToRoom(roomCode) {
     appState.dealStamp = 0;
     appState.seatAssignments = {};
     appState.announcement = '';
+    // V1.4.2（問題 A）：勝負與破陣紀錄只屬於舊房間那一局，換房必須一併清掉。
+    // 隨後的 applyLocalFallbackDeal() 也會再呼叫 resetRoundState()，這裡先清
+    // 是因為下面 roomMeta 合併／發布的流程在發牌前就可能把 roomMeta 推出去。
+    resetRoundState();
 
     // 身分屬於舊房間。留著他會讓新房間出現一個「沒有對應牌」的玩家，
     // 所以直接請他回大廳重報到——這比默默給他一個假身分誠實。
@@ -536,16 +540,26 @@ export function applyRoomDocData(data) {
   //   比內部時間戳（或 expiresAt）取較新」，不會有任何一側被整包蓋掉。
   //   - beastHuntLog：全場共寫的陣列，合併＝按時間戳去重排序後取最新 30 筆。
   // metaSeq 保留原語義（單調遞增，作為整體新舊的粗判），不再當成覆蓋許可。
+  // V1.4.2（問題 A）：勝負旗標與破陣進度都只屬於「這一局」。文件戳記比
+  // 目前這局舊（上一局的 retained 殘留晚到）時不得採納——新局剛被
+  // dealStamp 重置掉的舊勝負，會被晚到的舊文件重新灌回來。戳記缺號
+  // （舊版 meta-only 推播、離線局）照舊採納，維持原行為。
+  const roundFresh = !data.dealStamp || (data.dealStamp || 0) >= (appState.dealStamp || 0);
   if (data.roomMeta && typeof data.roomMeta === 'object') {
     if ((data.roomMeta.metaSeq || 0) >= (appState.roomMeta.metaSeq || 0)) {
       const merged = mergeRoomMetaPerKey(appState.roomMeta, data.roomMeta);
       appState.roomMeta = merged;
+      if (!roundFresh) {
+        // 舊局文件：本機的（可能剛重置的）勝負狀態優先，不讓殘留回填。
+        appState.roomMeta.altarBroken = appState.altarBroken;
+        appState.roomMeta.gameOver = appState.gameOver || null;
+      }
     }
   }
   // L8：破陣進度還原到 appState。放在 metaSeq 門檻「之外」是刻意的：
   // puzzlesSolved 是「只能從 false 變 true」的單向旗標，OR 合併冪等且無回退風險，
   // 就算本機 metaSeq 較高（離線期間本地推過 roomMeta）也不該錯過遠端的破陣紀錄。
-  if (data.roomMeta && data.roomMeta.puzzlesSolved && typeof data.roomMeta.puzzlesSolved === 'object') {
+  if (roundFresh && data.roomMeta && data.roomMeta.puzzlesSolved && typeof data.roomMeta.puzzlesSolved === 'object') {
     for (const k of [1, 2, 3, 4]) {
       appState.puzzlesSolved[k] = Boolean(appState.puzzlesSolved[k]) || Boolean(data.roomMeta.puzzlesSolved[k]);
     }
@@ -553,7 +567,7 @@ export function applyRoomDocData(data) {
   // 勝負結果同樣放在 metaSeq 門檻之外：它是單向旗標，OR 合併冪等，
   // 本機 metaSeq 較高（離線期間本地推過 roomMeta）時也不該錯過全場結果。
   // 過去這兩個欄位根本沒有上線，於是只有達成勝利的那台裝置知道結束了。
-  if (data.roomMeta) {
+  if (roundFresh && data.roomMeta) {
     if (data.roomMeta.altarBroken) appState.altarBroken = true;
     if (data.roomMeta.gameOver && !appState.gameOver) {
       appState.gameOver = data.roomMeta.gameOver;

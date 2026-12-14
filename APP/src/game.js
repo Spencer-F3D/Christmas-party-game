@@ -52,6 +52,8 @@ export function applyLocalFallbackDeal() {
   const { assignments } = dealSeats(appState.roomId, appState.roleCounts, 0, seats);
   appState.seatAssignments = assignments;
   appState.totalPlayers = seats;
+  // V1.4.2：重算座位表＝開新局（問題 A）。
+  resetRoundState();
   populateSeatDropdown();
 }
 
@@ -81,6 +83,8 @@ export function dealRolesAuthoritative() {
 
   appState.seatAssignments = assignments;
   appState.totalPlayers = count;
+  // V1.4.2：發牌＝開新局，清掉上一局勝負與破陣紀錄（問題 A）。
+  resetRoundState();
   populateSeatDropdown();
 
   publishAuthoritativeDeal(assignments, count);
@@ -103,11 +107,17 @@ export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0)
   });
   if (Object.keys(next).length === 0) return;
 
+  // V1.4.2（問題 A）：dealStamp 前進＝主持人開了新局。先記下「是不是新局」，
+  // 套用新牌後重置上一局的勝負與破陣紀錄。戳記相同（同局重播／retained 重連）
+  // 時不重置——否則同局內達成的勝利會被重複的同一份牌洗掉。
+  const isNewRound = !!dealStamp && dealStamp > (appState.dealStamp || 0);
+
   appState.seatAssignments = next;
   if (typeof totalPlayers === 'number' && totalPlayers > 0) {
     appState.totalPlayers = Math.min(MAX_PLAYERS, totalPlayers);
   }
   if (dealStamp) appState.dealStamp = dealStamp;
+  if (isNewRound) resetRoundState();
 
   populateSeatDropdown();
   syncPlayerRoleWithAssignment();
@@ -426,6 +436,30 @@ export function effectiveMaxHp(playerObj = appState.player) {
  * 這裡做成冪等：gameOver 一旦寫入就不再改寫，先達成者勝（破陣後才打死皇帝不算邪教勝，
  * 因為 altarBroken 已為 true）。結果同時寫進 roomMeta 隨 retained 房間文件全場同步。
  */
+/**
+ * 開新局（V1.4.2 修復驗證報告問題 A）：清掉上一局的勝負與破陣紀錄。
+ * gameOver／altarBroken 本身是「單向旗標、OR 合併、不回退」——那是為了
+ * 同局內的多裝置一致性，不代表可以跨局繼承。過去唯一初值在 state.js，
+ * 重新發牌／換房／重整讀 retained 都不會清除，於是舊局的勝負會跟進新局：
+ * 皇帝再倒地時 declareVictory 被 `if (appState.gameOver) return` 擋住，
+ * 全場再也看不到任何勝利畫面。
+ *
+ * 重置點：
+ *   - 主持人本機發牌（dealRolesAuthoritative／applyLocalFallbackDeal）
+ *   - 收到戳記更新的權威牌（applyRemoteAssignments，dealStamp 前進＝新局）
+ * 兩條路徑都會把新局的 roomMeta（帶空 gameOver／altarBroken）發布出去，
+ * 讓 retained 房間文件的舊局殘留被覆寫。
+ */
+export function resetRoundState() {
+  appState.gameOver = null;
+  appState.altarBroken = false;
+  appState.puzzlesSolved = { 1: false, 2: false, 3: false, 4: false };
+  if (appState.roomMeta) {
+    appState.roomMeta.gameOver = null;
+    appState.roomMeta.altarBroken = false;
+  }
+}
+
 export function declareVictory(faction, reason) {
   if (appState.gameOver) return;
   appState.gameOver = { faction, reason, at: Date.now() };
@@ -443,6 +477,23 @@ export function declareVictory(faction, reason) {
     <p style="font-size:0.86rem; color:var(--text-muted);">${reason}</p>
     <p style="font-size:0.8rem; color:var(--text-muted);">本局已判定結束，請由主持人收牌並宣布結果。</p>
   `);
+}
+
+/**
+ * 角色倒地結算（V1.4.2 修復驗證報告問題 B）。
+ * 過去只有 applyDamage 的結尾有邪教勝利判定，debuff tick、遠端同步採納等
+ * 「不走 applyDamage 的扣血路徑」把皇帝扣到 0 時什麼都不會發生——
+ * 特別是 V1.4.1 補上 confused 結算後，皇帝帶著心神不寧行動一次就可能
+ * 無聲死亡。所有扣血路徑都應呼叫這裡做統一收尾。
+ */
+function settlePlayerKnockout(p, sourceLabel) {
+  if (!p || p.hp > 0) return;
+  pushLog('💀 你的體力歸零，已倒地！請尋找太醫或九轉回春丹救援。');
+  // 邪教勝利條件（README:188）：破陣前擊殺皇帝。只在「皇帝本人被打倒」
+  // 且「陣還沒破」時成立，破陣後皇帝倒下就只是普通倒地。
+  if (p.roleId === 'ROLE_EMPEROR' && !appState.altarBroken) {
+    declareVictory('evil', `天子在長生陣尚未瓦解前倒下（來源：${sourceLabel}）。`);
+  }
 }
 
 /**
@@ -500,14 +551,9 @@ export async function applyDamage(rawAmount, sourceLabel = '未知傷害') {
 
   p.hp = Math.max(0, p.hp - finalDmg);
   pushLog(`受到【${sourceLabel}】傷害 -${finalDmg} ❤️${masked ? '（龍影假面承受 ×2）' : ''}${stats.def ? `（防禦減免 ${Math.min(stats.def, rawAmount - 1)}）` : ''}。`);
-  if (p.hp <= 0) {
-    pushLog('💀 你的體力歸零，已倒地！請尋找太醫或九轉回春丹救援。');
-    // 邪教勝利條件：破陣前擊殺皇帝（README:188）。只在「皇帝本人被打倒」
-    // 且「陣還沒破」時成立，破陣後皇帝倒下就只是普通倒地。
-    if (p.roleId === 'ROLE_EMPEROR' && !appState.altarBroken) {
-      declareVictory('evil', `天子在長生陣尚未瓦解前倒下（來源：${sourceLabel}）。`);
-    }
-  }
+  // V1.4.2：倒地收尾抽成共用函式（問題 B），applyDamage／debuff tick／
+  // 其他直接扣血路徑走同一套判定。
+  settlePlayerKnockout(p, sourceLabel);
   renderGameView();
   schedulePlayerStateSync(true);
   return finalDmg;
@@ -542,6 +588,9 @@ export function processActionDebuffTick() {
 
   p.hp = Math.max(0, p.hp - tickDmg);
   pushLog(`☠️ 負面狀態發作，氣血流失 -${tickDmg} ❤️！`);
+  // V1.4.2：debuff 致死也要走倒地結算（問題 B）。這條路徑過去直接扣血、
+  // 不經 applyDamage，皇帝被 debuff 磨到 0 時勝利判定完全不觸發。
+  settlePlayerKnockout(p, '負面狀態發作');
   renderGameView();
   schedulePlayerStateSync(true);
 }
