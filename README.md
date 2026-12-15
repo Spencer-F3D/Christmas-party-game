@@ -117,7 +117,10 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 │       ├── sync.js             同步引擎（MQTT 為主，BroadcastChannel 降級）
 │       ├── admin.js            管理員總控台、列印視圖
 │       ├── ui.js               toast／獨占視圖／彈窗
+│       ├── secrets.js          管理員密碼／解鎖密碼／破陣真言單一來源
 │       └── version.js          版本號單一來源
+├── ①換密碼.bat / ②上線網站.bat 給非技術使用者的一鍵換密碼與部署工具
+├── AGENTS.md                   AI 協作與專案交接上下文
 ├── 專案介紹.pdf                給非技術讀者的完整說明書
 ├── README.md                   本文件
 ├── .github/workflows/pages.yml 只把 APP/ 發布到 GitHub Pages
@@ -125,7 +128,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
     ├── README-技術.md          ★ 技術文件（接手的人從這裡開始）
     ├── CHANGELOG.md            版本紀錄
     ├── package.json            版本號（與 version.js 同步）
-    ├── original/               收到的原始單檔，僅供對照（**是壞的，不要部署**）
+    ├── original/               收到的原始單檔與 V2 草案，僅供對照（勿部署）
     └── tools/                  開發期檢查工具
         ├── check_all.py        ★ 一鍵跑完全部檢查
         ├── check_syntax.py     node --check 每個模組
@@ -140,6 +143,22 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 
 ⚠️ **`APP/` 內的路徑全部必須是相對路徑**（`./assets/...`、`./src/...`）。
 改成 `/assets/...` 開頭，部署到子路徑（`/Christmas-party-game/`）後會全部 404。
+
+### 專案地圖（依任務找檔案）
+
+| 你想做什麼 | 先看哪個檔案 | 連動檔案／注意事項 |
+|---|---|---|
+| 修改職業數值、天賦、站點、考題、商店、異獸 | `APP/src/data.js` | 規則與數值的單一來源，改規則先改這裡 |
+| 修改報到、戰鬥、技能、探索、解謎、煉藥、破陣、勝負 | `APP/src/game.js` | 注意 `game.js ↔ sync.js` 僅能在函式體內互叫 |
+| 新增／修改按鈕與點擊事件 | `APP/src/actions.js`、`APP/src/main.js` | 兩邊必須同步，否則 `check_actions.py` 會擋 |
+| 修改跨裝置連線、MQTT 同步、房間文件、心跳 | `APP/src/sync.js`、`APP/src/mqttlite.js` | 維持支援 retained 訊息（勿改用 EMQX 作主代理） |
+| 修改發牌演算法與天賦決定性分配 | `APP/src/seeded.js` | 純函式、無依賴，確保斷網全場同牌 |
+| 修改相機掃碼、照片解碼、QR 產生與列印 | `APP/src/scanner.js`、`APP/src/qr.js` | 保留雙軌掃描（原生＋純 JS 解碼器） |
+| 修改管理員總控台、單人測試、海報列印、自檢 | `APP/src/admin.js` | 與 `APP/index.html` 的總控台／列印視圖 DOM 連動 |
+| 修改畫面骨架與靜態版號徽章 | `APP/index.html`、`APP/assets/css/style.css` | 新增 `id` 時確保 JS 參照一致（`check_dom_ids.py`） |
+| 更換管理員密碼／解鎖碼／破陣真言 | `①換密碼.bat` 或 `change_passwords.py` | **勿手改 `secrets.js`**，腳本會同步更新文件 |
+| 升級版本號與發行紀錄 | `APP/src/version.js`、`dev/package.json`、`dev/CHANGELOG.md` | 三處必一致（`check_version.py`），並同步 `index.html`／`README.md`／`AGENTS.md` |
+| 開發期靜態檢查與上線部署 | `dev/tools/check_all.py`、`node dev/tools/check-imports.mjs` | 全綠後執行 `②上線網站.bat` 或 `./deploy.sh` |
 
 ---
 
