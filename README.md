@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.4.2
+# 《崑崙迷陣：長生劫》V1.5.0
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -328,6 +328,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.4.2**（回歸修復版）· 2026-12-15
-納入 V1.4.1（程式碼審查 22 項修復）與 V1.4.2 回歸修復（發牌／換房重置舊局勝負狀態、負面狀態致死觸發勝利判定；詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
+**V1.5.0**（V2 玩法整合版）· 2026-12-15
+整合四象殘碑掃碼解鎖／提示碑文／四選一考題、神農秘谷、民兵四大新天賦、180s 動態勝率討伐、面對面自訂贈銀／贈物、百草／五毒新配方與固定背號發牌（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

@@ -1,10 +1,11 @@
 import { appState } from './state.js';
-import { SITE_STATIONS, VALID_QR_TOKENS, ROLES, MAX_PLAYERS } from './data.js';
+import { SITE_STATIONS, HINT_QR_LIST, VALID_QR_TOKENS, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal } from './ui.js';
 import { decodeByteModeFromMatrix, getTokenPatterns } from './qr.js';
-import { checkinPlayer, handleExploreSite, openMerchantModal,
-         openPuzzleChallengeModal, openAltarBreakModal,
-         triggerSiteTrapIfArmed, openBeastHuntModal } from './game.js';
+import { checkinPlayer, handleExploreSite, handleHerbValleySite, openMerchantModal,
+         unlockSteleByScan, unlockSteleHintByScan, openAltarBreakModal,
+         triggerSiteTrapIfArmed, openBeastHuntModal,
+         openScannedPlayerInteractionModal } from './game.js';
 
 // 雙軌掃描：原生 BarcodeDetector 優先，否則走純 JS 尋像框透視解碼。
 
@@ -542,7 +543,7 @@ export function openScannerModal(scanMode = 'game') {
     </div>
 
     <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
-      亦可手動輸入場地代碼（如 <code>KUNLUN_EXPLORE</code>、<code>KUNLUN_MERCHANT</code>、<code>KUNLUN_PUZZLE_1</code>～<code>4</code>、<code>KUNLUN_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：
+      亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：
     </p>
     <div style="display:flex; gap:8px; margin:8px 0;">
       <input type="text" id="manualCodeInput" placeholder="請輸入現場代碼或背號" style="text-transform:uppercase;" />
@@ -602,24 +603,22 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
     // 時不顯示入口，避免覆蓋他人預埋的機關。
     if (appState.player && appState.player.roleId === 'ROLE_TRAPSMITH'
         && !appState.roomMeta?.siteTraps?.[code]) {
-      // H5 補丁（review-high #2）：千機魔匠同時是正常玩家，掃站點也可能要
-      // 探索／行商／破陣。埋設彈窗提供「不埋設，直接進入站點」按鈕，
-      // 按下後走該站點原本的入口函數，而不是被 early return 擋死。
       const enterDirect = () => {
         switch (code) {
+          case 'SITE_HERB_VALLEY': return handleHerbValleySite();
           case 'KUNLUN_EXPLORE': return handleExploreSite();
+          case 'SITE_MERCHANT':
           case 'KUNLUN_MERCHANT': return openMerchantModal();
           case 'KUNLUN_BEAST': return openBeastHuntModal();
+          case 'SITE_ALTAR':
           case 'KUNLUN_ALTAR': return openAltarBreakModal();
           default: {
-            const pz = /^KUNLUN_PUZZLE_([1-4])$/.exec(code);
-            if (pz) return openPuzzleChallengeModal(parseInt(pz[1], 10));
+            const st = /^SITE_STELE_([1-4])$/.exec(code) || /^KUNLUN_PUZZLE_([1-4])$/.exec(code);
+            if (st) return unlockSteleByScan(parseInt(st[1], 10));
             closeModal();
           }
         }
       };
-      // 按鈕接線：openModal 的按鈕由 main.js 的全域 click 委派派發，
-      // 閉包無法直接放進 data-action，因此掛在 appState 上由 enter-site-direct 分支取用。
       appState.pendingSiteEnter = enterDirect;
       openModal('⚙️ 千機魔匠・埋設機關', `
         <p>你已抵達 <strong>${station.name}</strong>。要在此站點埋設【天羅地網】機關陷阱嗎？</p>
@@ -636,34 +635,24 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
     }
   }
 
+  if (code === 'SITE_HERB_VALLEY') return handleHerbValleySite();
   if (code === 'KUNLUN_EXPLORE') return handleExploreSite();
-  if (code === 'KUNLUN_MERCHANT') return openMerchantModal();
+  if (code === 'SITE_MERCHANT' || code === 'KUNLUN_MERCHANT') return openMerchantModal();
   if (code === 'KUNLUN_BEAST') return openBeastHuntModal();
-  if (code === 'KUNLUN_PUZZLE_1') return openPuzzleChallengeModal(1);
-  if (code === 'KUNLUN_PUZZLE_2') return openPuzzleChallengeModal(2);
-  if (code === 'KUNLUN_PUZZLE_3') return openPuzzleChallengeModal(3);
-  if (code === 'KUNLUN_PUZZLE_4') return openPuzzleChallengeModal(4);
-  if (code === 'KUNLUN_ALTAR') return openAltarBreakModal();
+  if (code === 'SITE_ALTAR' || code === 'KUNLUN_ALTAR') return openAltarBreakModal();
+
+  const steleMatch = /^SITE_STELE_([1-4])$/.exec(code) || /^KUNLUN_PUZZLE_([1-4])$/.exec(code);
+  if (steleMatch) return unlockSteleByScan(parseInt(steleMatch[1], 10));
+
+  const hintMatch = /^HINT_STELE_([1-4])$/.exec(code);
+  if (hintMatch && HINT_QR_LIST.some(h => h.code === code)) {
+    return unlockSteleHintByScan(parseInt(hintMatch[1], 10));
+  }
 
   const targetNumRaw = playerSeatNumber(code);
   if (targetNumRaw) {
-    const targetNum = String(targetNumRaw).padStart(2, '0');
     appState.scannedTargetNum = targetNumRaw;
-    const myRole = ROLES[appState.player.roleId];
-    openModal(`🎯 鎖定目標：#${targetNum} 號玩家`, `
-      <p style="font-size:0.86rem;">你已掃描 <strong>#${targetNum} 號玩家（${code}）</strong>，請選擇互動方式：</p>
-      <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-        <button type="button" class="btn btn-gold" data-action="use-skill-on-target" data-target="${code}">
-          ⚡ 施展職業技能【${myRole.skillName}】
-        </button>
-        <button type="button" class="btn btn-dark" data-action="gift-gold-target" data-target="${code}">
-          💰 贈與 #${targetNum} 號玩家 20 G 銀兩
-        </button>
-      </div>
-      <p style="font-size:0.78rem; color:var(--text-muted); margin-top:10px;">
-        已鎖定目標 #${targetNum}，之後在技能面板直接按「施展」即可套用這個背號。
-      </p>
-    `);
+    openScannedPlayerInteractionModal(targetNumRaw);
     return;
   }
 

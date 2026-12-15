@@ -31,6 +31,7 @@ export const appState = {
     ROLE_NIGHTINGALE: 1, ROLE_TRAPSMITH: 1
   },
   seatAssignments: {},
+  fixedAssignments: {},
   remotePlayers: {},
   // 候陣營地（V1.3.1）：玩家已登記報到但主持人尚未發牌時的暫存身分。
   // 權威牌抵達後清空，正式轉入 checkinPlayer。
@@ -44,6 +45,8 @@ export const appState = {
   pendingSiteEnter: null,
   lastExploreTime: 0,
   lastBeastTime: 0,
+  stelesUnlocked: { 1: false, 2: false, 3: false, 4: false },
+  steleHintsFound: { 1: false, 2: false, 3: false, 4: false },
   puzzlesSolved: { 1: false, 2: false, 3: false, 4: false },
   // 勝負判定（V1.4.1）。README 與 index.html 都寫明兩條勝利條件：
   // 忠良＝破陣（五行真言應驗）；邪教＝破陣前擊殺皇帝。

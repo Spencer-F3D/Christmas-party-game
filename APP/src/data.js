@@ -59,7 +59,7 @@ export const ROLES = {
     maxHp: 6, baseAtk: 2, baseDef: 1,
     skillName: '不屈戰意', cooldownSec: 120,
     targetType: 'self',
-    passive: '忠臣義勇（6血/2攻/1防）。開局覺醒【腳力／採藥／辯才／強健】天賦之一；主動技能【不屈戰意】（冷卻120s）：振奮氣血回復 1 點體力；【強健】天賦每隔一次免除負面狀態發作。'
+    passive: '忠臣義勇（6血/2攻/1防）。開局覺醒【強身／辯才／礦工／菜農】天賦之一；主動技能【不屈戰意】（冷卻120s）：振奮氣血回復 1 點體力。'
   },
   ROLE_FANGSHI: {
     id: 'ROLE_FANGSHI', name: '方士', icon: '🔮', faction: 'evil',
@@ -114,44 +114,57 @@ export const ROLE_ORDER = [
 ];
 
 export const MILITIA_TALENTS = [
-  '腳力（秘境探索冷卻縮短至 20 秒）',
-  '採藥（採集靈草獲得雙倍數量）',
-  '辯才（迷陣行商購物享 85 折優惠）',
-  '強健（初始體力上限 +1，且每隔一次免除負面狀態發作）'
+  { id: 'TALENT_STRONG', name: '💪 強身', short: '強身（血量+2 / 毒傷延緩）', desc: '開局最大與當前血量同步 +2（達 8/8），且負面狀態持續傷害發作間隔延長一倍。' },
+  { id: 'TALENT_ELOQUENT', name: '🗣️ 辯才', short: '辯才（購物8折 / 出售90%）', desc: '進入迷陣行商購買商品享有 8 折優惠，出售物品回收價提升至 90%。' },
+  { id: 'TALENT_MINER', name: '⛏️ 礦工', short: '礦工（探索與討伐銀兩 +50%）', desc: '探索秘境或討伐異獸獲得銀兩時，額外獲得 +50% 銀兩加成。' },
+  { id: 'TALENT_FARMER', name: '🌿 菜農', short: '菜農（採集靈草 ×2）', desc: '採集或討伐獲得崑崙靈草時，獲得數量變為雙倍（×2）。' }
 ];
+
+export const DRAGON_MASK_ITEM = {
+  id: 'ITEM_DRAGON_MASK',
+  name: '🎭 龍影假面',
+  category: 'trinket',
+  exclusiveRole: 'ROLE_XUANJIA',
+  untradeable: true,
+  atk: 0,
+  def: 0,
+  price: 0,
+  qty: 1,
+  desc: '玄甲軍專屬秘寶。裝備後最大與當前血量同步 +3（達 10/10 冒充皇帝，被偵查時顯示「疑似龍氣」），代價為承受的任何傷害 ×2。僅限玄甲軍裝備，不可出售或贈與。'
+};
 
 export const SITE_STATIONS = [
-  { code: 'KUNLUN_EXPLORE', name: '崑崙秘境探索點', sub: '採集靈草毒蟲・搜尋古墓銀兩・遭遇異獸（冷卻30秒）' },
-  { code: 'KUNLUN_MERCHANT', name: '迷陣行商據點', sub: '買賣丹藥兵器護甲・裝備道具 70% 回收' },
-  { code: 'KUNLUN_BEAST', name: '異獸巢穴・討伐祭場', sub: '討伐青銅機關傀／赤炎山魈／崑崙窮奇，賺取賞銀與稀有掉落（冷卻90秒）' },
-  { code: 'KUNLUN_PUZZLE_1', name: '東方青龍殘碑', sub: '甲木方位・河圖數理古陣考題' },
-  { code: 'KUNLUN_PUZZLE_2', name: '南方朱雀殘碑', sub: '丙火方位・周易重卦古陣考題' },
-  { code: 'KUNLUN_PUZZLE_3', name: '西方白虎殘碑', sub: '庚金方位・干支序數古陣考題' },
-  { code: 'KUNLUN_PUZZLE_4', name: '北方玄武殘碑', sub: '壬水方位・天干五合古陣考題' },
-  { code: 'KUNLUN_ALTAR', name: '八門長生陣・陣眼祭壇', sub: '集齊四象殘碑＋崑崙陣眼核心・輸入 6 位五行真言破陣' }
+  { code: 'SITE_ALTAR', name: '崑崙八門總祭壇', sub: '集齊四象殘碑＋崑崙陣眼核心・輸入 6 位五行真言破陣' },
+  { code: 'SITE_STELE_1', name: '東方青龍殘碑', sub: '掃碼解鎖青龍碑謎題・拓印第一位秘數' },
+  { code: 'SITE_STELE_2', name: '西方白虎殘碑', sub: '掃碼解鎖白虎碑謎題・拓印第二位秘數' },
+  { code: 'SITE_STELE_3', name: '南方朱雀殘碑', sub: '掃碼解鎖朱雀碑謎題・拓印第三位秘數' },
+  { code: 'SITE_STELE_4', name: '北方玄武殘碑', sub: '掃碼解鎖玄武碑謎題・拓印第四位秘數' },
+  { code: 'SITE_MERCHANT', name: '迷陣黑市行商驛站', sub: '掃碼接頭黑市行商・買賣神兵丹藥（裝備道具 70% 回收）' },
+  { code: 'SITE_HERB_VALLEY', name: '百草神農秘谷', sub: '採集崑崙靈草與異域毒蟲・搜尋秘境銀兩（冷卻30秒）' }
 ];
 
-// 討伐異獸：愈高階賞銀愈多，但需求戰力（攻＋防）也愈高。
-// 戰力不足硬打會反被咬傷；血月決戰期間異獸受月華催動而狂暴，
-// 反擊傷害額外 +2（見 game.js huntBeast）——這是「血月」期間的主要風險來源。
+export const HUNT_COOLDOWN_SEC = 180;
+
+// 討伐異獸：採機率勝率公式與 180 秒冷卻；戰力不足硬打極易遭重創。
+// 血月決戰期間異獸受月華催動而狂暴，反擊傷害額外 +2。
 export const BEAST_TIERS = {
   low: {
-    key: 'low', name: '低階・青銅機關傀', icon: '🗿', recPower: 3,
-    baseAtk: 2, rewardGold: 22, dropHerb: 2, dropVenom: 0, dropRelic: 0,
-    failDamage: 1,
-    desc: '青銅銅甲、動作遲緩。戰力 3 以上可穩勝，適合剛開局的民兵。'
+    key: 'low', name: '低階・玄甲青銅傀', icon: '🗿', recPower: 5,
+    baseAtk: 3, grazeDmg: 2, rewardGold: 26, dropHerb: 1, dropVenom: 0, dropRelic: 0,
+    failDamage: 3,
+    desc: '披掛厚重青銅甲的守衛機關獸（推薦戰力 5，猛擊 3 傷；苦戰勝出仍可能遭餘波震傷）。'
   },
   mid: {
-    key: 'mid', name: '中階・赤炎山魈', icon: '🐒', recPower: 5,
-    baseAtk: 3, rewardGold: 42, dropHerb: 0, dropVenom: 2, dropRelic: 0,
-    failDamage: 2,
-    desc: '赤炎纏身、爪利如刀。戰力 5 以上可勝，掉異域毒蟲。'
+    key: 'mid', name: '中階・赤炎狂暴山魈', icon: '🐒', recPower: 8,
+    baseAtk: 4, grazeDmg: 3, rewardGold: 48, dropHerb: 0, dropVenom: 1, dropRelic: 0,
+    failDamage: 4,
+    desc: '盤踞丹房深處的烈焰兇獸（推薦戰力 8，烈焰撲擊 4 傷，攻高防厚極具威脅）。'
   },
   high: {
-    key: 'high', name: '高階・崑崙窮奇', icon: '🐉', recPower: 7,
-    baseAtk: 4, rewardGold: 75, dropHerb: 0, dropVenom: 0, dropRelic: 1,
-    failDamage: 3,
-    desc: '上古凶獸，戰力 7 以上方可一搏。掉【崑崙古玉】，可替代陣眼核心的線索。'
+    key: 'high', name: '高階・太古崑崙窮奇', icon: '🐉', recPower: 11,
+    baseAtk: 5, grazeDmg: 3, rewardGold: 85, dropHerb: 0, dropVenom: 0, dropRelic: 1,
+    failDamage: 5,
+    desc: '鎮守長生陣眼的上古兇獸（推薦戰力 11，毀滅爪擊 5 傷；勝出可奪得【崑崙古玉】）。'
   }
 };
 
@@ -159,53 +172,105 @@ export const BEAST_ORDER = ['low', 'mid', 'high'];
 
 export const FOUR_SYMBOL_PUZZLES = {
   1: {
-    name: '東方青龍殘碑',
-    digit: '8',
-    question: '【河圖數理考】《易・繫辭》云：「天一地二，天三地四，天五地六，天七地八，天九地十。」東方青龍屬木，天三生木，請問地「幾」成之？（請輸入阿拉伯數字）',
-    answers: ['8'],
-    hint: '天機提示：東方甲乙木，河圖口訣「天三生木，地八成之」。'
+    id: 'STELE_AZURE_DRAGON',
+    siteCode: 'SITE_STELE_1',
+    hintQrCode: 'HINT_STELE_1',
+    name: '東方青龍碑',
+    digit: '1',
+    question: '「青龍鎮東方甲乙木，應河圖『天一生水、木得水而榮』之始數。若欲引東木靈脈入陣，當銘刻哪一古陣真訣？」',
+    options: [
+      { key: '1', label: '【壹】天一始生・甲乙東木之數（1）' },
+      { key: '3', label: '【參】三才歸一・離火焚天之數（3）' },
+      { key: '7', label: '【柒】七星逆轉・兌金肅殺之數（7）' },
+      { key: '9', label: '【玖】九宮極陽・乾天亢龍之數（9）' }
+    ],
+    answers: ['1', '一', '壹'],
+    hint: '📜【青龍碑文殘卷】：「東方甲乙木，春風先動枝；四象之中居左位，河圖天一水生木，非金亦非火，取萬物萌發之始數。」'
   },
   2: {
-    name: '南方朱雀殘碑',
-    digit: '既濟',
-    question: '【周易重卦考】八門陣法講究水火交融。若「坎水」在上卦、「離火」在下卦，水火相交各得其正，此六十四卦之卦名為？（請輸入二字或四字卦名）',
-    answers: ['既濟', '水火既濟'],
-    hint: '天機提示：坎上離下為「水火既濟」卦（若離上坎下則為未濟）。'
+    id: 'STELE_WHITE_TIGER',
+    siteCode: 'SITE_STELE_2',
+    hintQrCode: 'HINT_STELE_2',
+    name: '西方白虎碑',
+    digit: '6',
+    question: '「白虎鎮西方庚辛金，主肅殺兵戈。然『剛極易折、兌澤藏柔』，坤陰老策之數幾何方能斂鋒守陣？」',
+    options: [
+      { key: '2', label: '【貳】兩儀初分・太陰未成之數（2）' },
+      { key: '6', label: '【陸】地六成之・坤陰老策之數（6）' },
+      { key: '8', label: '【捌】八風不動・艮山止戈之數（8）' },
+      { key: '9', label: '【玖】純陽至剛・蠻力硬撼之數（9）' }
+    ],
+    answers: ['6', '六', '陸'],
+    hint: '📜【白虎碑文殘卷】：「秋金肅殺兌為澤，鋒芒畢露反易折；守陣之法貴在剛柔並濟，河圖『地六成之』，介於五與七之間。」'
   },
   3: {
-    name: '西方白虎殘碑',
-    digit: '16',
-    question: '【干支序數考】十天干中「庚」位列第幾？十二地支中「申」位列第幾？請計算「庚」與「申」之序數總和！（請輸入阿拉伯數字）',
-    answers: ['16'],
-    hint: '天機提示：甲1乙2丙3丁4戊5己6「庚7」；子1丑2寅3卯4辰5巳6午7未8「申9」，7 + 9 = 16。'
+    id: 'STELE_VERMILION_BIRD',
+    siteCode: 'SITE_STELE_3',
+    hintQrCode: 'HINT_STELE_3',
+    name: '南方朱雀碑',
+    digit: '8',
+    question: '「朱雀鎮南方丙丁火，離明照夜。火借風勢而不滅，過旺則焚陣眼，須依先天八卦幾宮順勢導流？」',
+    options: [
+      { key: '4', label: '【肆】四象鎖靈・靜水熄焰之數（4）' },
+      { key: '5', label: '【伍】五行居中・黃土封火之數（5）' },
+      { key: '8', label: '【捌】先天八卦・順勢導流之數（8）' },
+      { key: '0', label: '【零】歸墟寂滅・焚盡陣眼之數（0）' }
+    ],
+    answers: ['8', '八', '捌'],
+    hint: '📜【朱雀碑文殘卷】：「離明照夜，火借風勢而不滅，過旺則焚陣眼；乾兌離震巽坎艮坤，依先天八卦全宮導流方為長生之道。」'
   },
   4: {
-    name: '北方玄武殘碑',
-    digit: '3',
-    question: '【天干五合考】十天干五合之中，「丁壬」合化為何行？該所化五行在河圖中之「生數」為何？（請輸入阿拉伯數字）',
-    answers: ['3'],
-    hint: '天機提示：丁壬合化木，而木在河圖中的生數為「3」（天三生木）。'
+    id: 'STELE_BLACK_TORTOISE',
+    siteCode: 'SITE_STELE_4',
+    hintQrCode: 'HINT_STELE_4',
+    name: '北方玄武碑',
+    digit: '4',
+    question: '「玄武鎮北方壬癸水，龜蛇相守、深藏不露。鎮守崑崙四方之神獸總數凡幾，方能以靜制動、藏鋒守拙？」',
+    options: [
+      { key: '2', label: '【貳】龜蛇二靈・孤陰不生之數（2）' },
+      { key: '4', label: '【肆】四象神獸・藏鋒守拙之數（4）' },
+      { key: '6', label: '【陸】六合奔湍・水勢氾濫之數（6）' },
+      { key: '9', label: '【玖】九幽深淵・寒冰封脈之數（9）' }
+    ],
+    answers: ['4', '四', '肆'],
+    hint: '📜【玄武碑文殘卷】：「北冥玄水深難測，靜水流深勝奔湍；青龍白虎朱雀玄武四象齊聚，破此碑者當以靜制動、藏鋒守拙。」'
   }
-}
+};
+
+export const HINT_QR_LIST = [1, 2, 3, 4].map(idx => {
+  const st = FOUR_SYMBOL_PUZZLES[idx];
+  return {
+    code: st.hintQrCode,
+    idx,
+    title: `提示碑文・${st.name}`,
+    sub: `第 ${idx} 座殘碑線索碑文（掃碼解鎖提示）`,
+    inscription: st.hint
+  };
+});
 
 export const SHOP_CATALOG = [
-  { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, desc: '立即回復 2 點體力並解除【裂傷】。' },
-  { id: 'antidote', name: '清心解毒丸', category: 'consumable', price: 40, desc: '解除【普通中毒】狀態。' },
-  { id: 'super_antidote', name: '神農奇毒丹', category: 'consumable', price: 65, desc: '徹底清除【崑崙奇毒】與所有毒素。' },
-  { id: 'bronze_sword', name: '青銅古劍', category: 'weapon', atk: 1, def: 0, price: 60, desc: '【武器】攻擊力 +1，破除妖邪護體。' },
-  { id: 'xuantie_blade', name: '玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 95, desc: '【武器】攻擊力 +2，重擊威懾全場。' },
-  { id: 'iron_armor', name: '玄鐵鎖子甲', category: 'armor', atk: 0, def: 1, price: 65, desc: '【防具】防禦力 +1，減免陷阱與異獸傷害。' },
-  { id: 'gold_mail', name: '金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 100, desc: '【防具】防禦力 +2，貼身護心刀槍難入。' },
-  { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 70, desc: '【隨身道具】防禦力 +1，靈玉溫養經脈。' },
-  { id: 'dragon_compass', name: '尋龍羅盤', category: 'trinket', atk: 1, def: 0, price: 75, desc: '【隨身道具】攻擊力 +1，指引秘境寶藏方位。' },
-  {
-    id: 'ITEM_DRAGON_MASK', name: '🐲 龍影假面', category: 'trinket', atk: 0, def: 0, price: 80,
-    desc: '【隨身道具】戴上後血量上限 +3（玄甲軍可達 10/10 冒充皇帝），但受到的傷害 ×2，且被欽天監觀星時顯示「疑似龍氣」。高風險高報酬的偽裝。'
-  }
-]
+  { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
+  { id: 'detox_pill', name: '清心解毒丸', category: 'consumable', price: 20, desc: '【丹藥】清除【普通中毒】與【崑崙奇毒】狀態。' },
+  { id: 'iron_sword', name: '初階・青銅短劍', category: 'weapon', atk: 1, def: 0, price: 20, desc: '【初階武器】攻擊力 +1。' },
+  { id: 'leather_armor', name: '初階・犀皮輕甲', category: 'armor', atk: 0, def: 1, price: 20, desc: '【初階防具】防禦力 +1。' },
+  { id: 'xuantie_blade', name: '中階・玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 42, desc: '【中階武器】攻擊力 +2。' },
+  { id: 'gold_mail', name: '中階・金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 45, desc: '【中階防具】防禦力 +2。' },
+  { id: 'kunlun_halberd', name: '高階・崑崙破陣戟', category: 'weapon', atk: 3, def: 0, price: 75, desc: '【高階神兵】攻擊力 +3，削鐵如泥。' },
+  { id: 'dragon_plate', name: '高階・玄武鎮岳鎧', category: 'armor', atk: 0, def: 3, price: 78, desc: '【高階寶甲】防禦力 +3，穩如泰山。' },
+  { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 32, desc: '【隨身道具】防禦力 +1，溫養經脈。' },
+  { id: 'dragon_compass', name: '尋龍羅盤', category: 'trinket', atk: 1, def: 0, price: 32, desc: '【隨身道具】攻擊力 +1，鎖定破綻。' }
+];
+
+export const LEGACY_SITE_CODES = [
+  'KUNLUN_EXPLORE', 'KUNLUN_MERCHANT', 'KUNLUN_BEAST',
+  'KUNLUN_PUZZLE_1', 'KUNLUN_PUZZLE_2', 'KUNLUN_PUZZLE_3', 'KUNLUN_PUZZLE_4',
+  'KUNLUN_ALTAR'
+];
 
 export const VALID_QR_TOKENS = [
   ...SITE_STATIONS.map(s => s.code),
+  ...HINT_QR_LIST.map(h => h.code),
+  ...LEGACY_SITE_CODES,
   ...ROLE_ORDER,
   ...Array.from({ length: 40 }, (_, i) => `PLAYER_${String(i + 1).padStart(2, '0')}`)
 ];

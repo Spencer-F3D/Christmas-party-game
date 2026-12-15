@@ -2,7 +2,7 @@ import { appState } from './state.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { checkinPlayer, populateSeatDropdown, pushLog, renderGameView,
          applyLocalFallbackDeal, dealRolesAuthoritative, addInventoryItem, openMerchantModal,
-         verifyPuzzleAnswer, verifyAltarMantra, executeCraftPotion,
+         openPuzzleChallengeModal, verifyPuzzleAnswer, verifyAltarMantra, executeCraftPotion,
          computeRoleStats, openCraftFurnaceModal, openRoleSkillModal, executeRoleSkill,
          plantTrapAtSite, openBeastHuntModal, huntBeast, executeEmperorDecree,
          onDragonMaskEquipped, applyDamage } from './game.js';
@@ -12,11 +12,10 @@ import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
 import { startCameraScanner, toggleCameraTorch,
          openScannerModal, handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
-         launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage } from './admin.js';
+         launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage,
+         renderPrintHintQrPage } from './admin.js';
 import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
-// H1 修復附帶清理：use-skill-on-target 改走 executeRoleSkill 後，ROLES 在
-// main.js 已無使用處，從 import 移除（check-imports.mjs 的殘骸提示）。
-import { SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
+import { ROLES, SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
          MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { APP_VERSION, APP_VERSION_NAME, APP_VERSION_DATE } from './version.js';
 import { ADMIN_PASSWORD, CHEAT_SCAN_PASSWORD } from './secrets.js';
@@ -180,6 +179,10 @@ document.addEventListener('click', (e) => {
       const idx = p.inventory.findIndex(i => i.id === itemId);
       if (idx === -1) return;
       const item = p.inventory[idx];
+      if (item.exclusiveRole && item.exclusiveRole !== p.roleId) {
+        openModal('🚫 專屬秘寶限制', `<p>【${item.name}】僅限【${ROLES[item.exclusiveRole]?.name || item.exclusiveRole}】裝備！</p>`);
+        return;
+      }
       let targetSlot = null;
       if (item.category === 'weapon') targetSlot = 'weapon';
       else if (item.category === 'armor') targetSlot = 'armor';
@@ -209,12 +212,11 @@ document.addEventListener('click', (e) => {
       // 這裡補上專屬分支：對當前掃描目標施毒（debuffs 加 'poison'，
       // 與清心解毒丸可解的 'poison' 同一結構）。注意先判斷目標存在與否，
       // 不成立就提前 return，不消耗物品。
-      if (item.id === 'poison_vial') {
+      if (item.id === 'poison_vial' || item.id === 'super_poison_pill') {
         if (!appState.scannedTargetNum) {
           showToast('☠️ 請先掃描要下毒的目標');
           return;
         }
-        // 防呆：不能對自己下毒（掃到自己背號）。
         const mySeatNum = p.seatNum;
         if (String(appState.scannedTargetNum).padStart(2, '0') === mySeatNum) {
           showToast('🚫 不能對自己下毒');
@@ -222,25 +224,20 @@ document.addEventListener('click', (e) => {
         }
         const targetSc = `PLAYER_${String(appState.scannedTargetNum).padStart(2, '0')}`;
         const targetData = appState.remotePlayers[targetSc];
-        // 五毒散是劇毒藥粉，沒有人報到的背號下不了手（shard 不存在）。
         if (!targetData) {
           showToast('🌫️ 目標尚未報到，無法下毒');
           return;
         }
-        // 對目標 shard 下毒：沿用普通中毒（'poison'，可被清心解毒丸解）。
+        const debuffKey = item.id === 'super_poison_pill' ? 'super_poison' : 'poison';
+        const debuffMsg = item.id === 'super_poison_pill' ? '🕷️ 你中了劇毒蠱丸的【崑崙奇毒】！' : '☠️ 你中毒了！';
         applyRemoteSeatPatch(targetSc, {
-          debuffs: Array.from(new Set([...(targetData.debuffs || []), 'poison'])),
+          debuffs: Array.from(new Set([...(targetData.debuffs || []), debuffKey])),
           remoteEventTs: Date.now(),
-          remoteEventMsg: '☠️ 你中毒了！'
+          remoteEventMsg: debuffMsg
         });
-        pushLog(`☠️ 你對 #${appState.scannedTargetNum} 號玩家施用【五毒散】，對方已中毒！`);
-        showToast(`☠️ 已對 #${appState.scannedTargetNum} 號玩家下毒`);
-        // 下毒成功才消耗，繼續落到下方共用扣量段。
+        pushLog(`☠️ 你對 #${appState.scannedTargetNum} 號玩家施用【${item.name}】！`);
+        showToast(`☠️ 已對 #${appState.scannedTargetNum} 號玩家施放【${item.name}】`);
       } else if (item.id === 'heal_pill') {
-        // 倒地（hp 歸 0）不能靠自己吃藥站起來：技能（game.js executeRoleSkill）
-        // 與討伐（game.js huntBeast）都已封鎖倒地者行動，道具這條路過去漏了，
-        // 變成「倒地 → 吃一顆九轉回春丹 → 直接復活」繞過主持人裁決。
-        // 太醫的【回春妙手】與主持人的天恩仍可救人，救援管道沒有被堵死。
         if (p.hp <= 0) {
           showToast('☠️ 你已倒地，無法自行服藥——需太醫【回春妙手】或主持人天恩救援');
           return;
@@ -253,9 +250,9 @@ document.addEventListener('click', (e) => {
         p.debuffs = p.debuffs.filter(d => d !== 'poison');
         pushLog('服用【清心解毒丸】，解除【普通中毒】！');
         showToast('💊 已解除普通中毒');
-      } else if (item.id === 'super_antidote') {
+      } else if (item.id === 'detox_pill' || item.id === 'super_antidote') {
         p.debuffs = p.debuffs.filter(d => d !== 'super_poison' && d !== 'poison');
-        pushLog('服用【神農奇毒丹】，徹底清除體內毒素！');
+        pushLog(`服用【${item.name}】，徹底清除體內毒素！`);
         showToast('✨ 已清除體內所有毒素');
       }
       item.qty -= 1;
@@ -291,8 +288,10 @@ document.addEventListener('click', (e) => {
       schedulePlayerStateSync();
       openMerchantModal();
       showToast(`💰 出售獲得 +${sellPrice} G`);
+    } else if (action === 'open-stele-cell') {
+      openPuzzleChallengeModal(parseInt(target.dataset.puzzleIdx, 10));
     } else if (action === 'submit-puzzle-answer') {
-      verifyPuzzleAnswer(parseInt(target.dataset.puzzleIdx, 10));
+      verifyPuzzleAnswer(parseInt(target.dataset.puzzleIdx, 10), target.dataset.choice ?? null);
     } else if (action === 'submit-altar-mantra') {
       verifyAltarMantra();
     } else if (action === 'open-craft-modal') {
@@ -353,38 +352,75 @@ document.addEventListener('click', (e) => {
       const p = appState.player;
       const targetCode = target.dataset.target;
       const targetNum = targetCode.split('_')[1];
-      // M6 修復（1/3）：掃到自己背號時擋下——不然等於把錢從左口袋掏到右口袋
-      // 還扣 20G 手續費（自己 gold -20、自己 shard 又 +20，最後兩邊同步打架）。
       if (targetNum === p.seatNum) {
         showToast('🚫 不能贈與銀兩給自己');
         return;
       }
-      // M6 修復（2/3）：銀兩不足 20G 要擋。原程式碼只扣不檢查，
-      // 會讓玩家 gold 變負數。
-      if (p.gold < 20) {
-        openModal('💰 銀兩不足', '<p>隨身銀兩不足 20 G！</p>');
+      const inputEl = document.getElementById('giftGoldAmountInput');
+      const amount = inputEl ? parseInt(inputEl.value, 10) : 20;
+      if (!Number.isInteger(amount) || amount <= 0) {
+        showToast('⚠️ 請輸入有效的贈與銀兩數量');
         return;
       }
-      // M6 修復（3/3）：原程式碼只扣自己 20G、從不給對方——那 20G 就憑空
-      // 消失了。現在扣完自己後，同步把 20G 加到對方 shard 並發布 retained，
-      // 對方手機收到 PLAYER_UPDATE 後血條／銀兩才會真的動。
-      // remoteEventTs/Msg 讓對方裝置的 handleRemotePlayerUpdate 播一則通知，
-      // 玩家當場知道錢是誰給的。
+      if (p.gold < amount) {
+        openModal('💰 銀兩不足', `<p>隨身銀兩不足 ${amount} G！</p>`);
+        return;
+      }
       const targetData = appState.remotePlayers[targetCode];
       if (!targetData) {
         openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到或已不在線，無法贈與銀兩。</p>`);
         return;
       }
-      p.gold -= 20;
+      p.gold -= amount;
       applyRemoteSeatPatch(targetCode, {
-        gold: (targetData.gold || 0) + 20,
+        gold: (targetData.gold || 0) + amount,
         remoteEventTs: Date.now(),
-        remoteEventMsg: `💰 #${p.seatNum} 號玩家贈與你 20 G 銀兩！`
+        remoteEventMsg: `💰 #${p.seatNum} 號玩家贈與你 ${amount} G 銀兩！`
       });
-      pushLog(`你贈與 #${targetNum} 號玩家 20 G 銀兩。`);
+      pushLog(`你贈與 #${targetNum} 號玩家 ${amount} G 銀兩。`);
       renderGameView();
       schedulePlayerStateSync();
-      openModal('💰 贈銀完成', `<p>已成功贈與 <strong>#${targetNum} 號玩家</strong> 20 G 銀兩。</p>`);
+      openModal('💰 贈銀完成', `<p>已成功贈與 <strong>#${targetNum} 號玩家</strong> ${amount} G 銀兩。</p>`);
+    } else if (action === 'gift-item-target') {
+      const p = appState.player;
+      const targetCode = target.dataset.target;
+      const targetNum = targetCode.split('_')[1];
+      if (targetNum === p.seatNum) {
+        showToast('🚫 不能贈與物品給自己');
+        return;
+      }
+      const itemId = document.getElementById('giftItemSelect')?.value;
+      if (!itemId) {
+        showToast('⚠️ 請選擇要贈與的物品');
+        return;
+      }
+      const idx = p.inventory.findIndex(i => i.id === itemId && i.qty > 0);
+      if (idx === -1) return;
+      const item = p.inventory[idx];
+      if (item.untradeable || item.id === 'ITEM_DRAGON_MASK' || item.id === 'altar_core') {
+        showToast('🚫 此物品不可贈與他人');
+        return;
+      }
+      const targetData = appState.remotePlayers[targetCode];
+      if (!targetData) {
+        openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到或已不在線，無法贈與物品。</p>`);
+        return;
+      }
+      item.qty -= 1;
+      if (item.qty <= 0) p.inventory.splice(idx, 1);
+      const targetInv = Array.isArray(targetData.inventory) ? targetData.inventory.map(x => ({ ...x })) : [];
+      const existing = targetInv.find(x => x.id === item.id);
+      if (existing) existing.qty = (existing.qty || 1) + 1;
+      else targetInv.push({ ...item, qty: 1 });
+      applyRemoteSeatPatch(targetCode, {
+        inventory: targetInv,
+        remoteEventTs: Date.now(),
+        remoteEventMsg: `🎁 #${p.seatNum} 號玩家贈與你【${item.name}】×1！`
+      });
+      pushLog(`你贈與 #${targetNum} 號玩家【${item.name}】×1。`);
+      renderGameView();
+      schedulePlayerStateSync();
+      openModal('🎁 贈物完成', `<p>已成功贈與 <strong>#${targetNum} 號玩家</strong>【${item.name}】×1。</p>`);
     } else if (action === 'open-admin-auth') {
       openAdminAuthModal();
     } else if (action === 'verify-admin-pwd') {
@@ -459,6 +495,19 @@ document.addEventListener('click', (e) => {
       populateSeatDropdown();
       openAdminConsoleModal('roles');
       showToast(`已套用 ${preset === '0' ? '歸零' : preset + '人'} 配置`);
+    } else if (action === 'set-fixed-seat') {
+      const seatCode = document.getElementById('fixedSeatSelect')?.value;
+      const roleId = document.getElementById('fixedRoleSelect')?.value;
+      if (seatCode && roleId && ROLES[roleId]) {
+        if (!appState.fixedAssignments) appState.fixedAssignments = {};
+        appState.fixedAssignments[seatCode] = roleId;
+        openAdminConsoleModal('roles');
+        showToast(`📌 已指定 ${seatCode.replace('PLAYER_', '#')} 為 ${ROLES[roleId].name}`);
+      }
+    } else if (action === 'clear-fixed-seats') {
+      appState.fixedAssignments = {};
+      openAdminConsoleModal('roles');
+      showToast('已清空所有固定背號指定');
     } else if (action === 'randomize-and-broadcast') {
       const stats = computeRoleStats();
       if (stats.total < MIN_PLAYERS || stats.total > MAX_PLAYERS) {
@@ -497,7 +546,7 @@ document.addEventListener('click', (e) => {
     } else if (action === 'run-ui-self-check') {
       runUiSelfCheck();
     } else if (action === 'verify-qr-roundtrip') {
-      const code = document.getElementById('adminQrPreviewSelect')?.value || 'KUNLUN_EXPLORE';
+      const code = document.getElementById('adminQrPreviewSelect')?.value || 'SITE_ALTAR';
       const mat = buildStandardQrMatrix(code);
       const decoded = decodeByteModeFromMatrix(mat.grid, mat.N);
       const reportBox = document.getElementById('selfCheckReportBox');
@@ -513,6 +562,8 @@ document.addEventListener('click', (e) => {
       renderPrintPlayerQrPages(target.dataset.qrRange || 'all');
     } else if (action === 'open-print-site-qr') {
       renderPrintSiteQrPage();
+    } else if (action === 'open-print-hint-qr') {
+      renderPrintHintQrPage();
     } else if (action === 'trigger-window-print') {
       window.print();
     } else if (action === 'exit-print-view') {

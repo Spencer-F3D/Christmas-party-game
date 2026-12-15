@@ -1,8 +1,9 @@
 import { appState } from './state.js';
 import { ALTAR_MANTRA } from './secrets.js';
 import {
-  ROLES, MILITIA_TALENTS, FOUR_SYMBOL_PUZZLES, SHOP_CATALOG,
-  BEAST_TIERS, BEAST_ORDER, MIN_PLAYERS, MAX_PLAYERS
+  ROLES, MILITIA_TALENTS, DRAGON_MASK_ITEM, FOUR_SYMBOL_PUZZLES,
+  SHOP_CATALOG, BEAST_TIERS, BEAST_ORDER,
+  HUNT_COOLDOWN_SEC, MIN_PLAYERS, MAX_PLAYERS
 } from './data.js';
 import { showToast, openModal, switchExclusiveView } from './ui.js';
 import {
@@ -62,6 +63,23 @@ export function applyLocalFallbackDeal() {
  * 全體裝置只採信「戳記更大」的那份，所以就算兩台主持人同時按，
  * 最後也會收斂到同一份（後按的那份）。
  */
+export function hasTalent(p, talentId) {
+  if (!p || !p.talent) return false;
+  if (typeof p.talent === 'object') return p.talent.id === talentId;
+  const legacyMap = {
+    TALENT_STRONG: '強健',
+    TALENT_ELOQUENT: '辯才',
+    TALENT_MINER: '腳力',
+    TALENT_FARMER: '採藥'
+  };
+  return String(p.talent).includes(legacyMap[talentId] || talentId);
+}
+
+export function talentLabel(p) {
+  if (!p || !p.talent) return '';
+  return typeof p.talent === 'object' ? (p.talent.short || p.talent.name) : String(p.talent);
+}
+
 export function dealRolesAuthoritative() {
   const stats = computeRoleStats();
   if (stats.total < MIN_PLAYERS || stats.total > MAX_PLAYERS) {
@@ -70,15 +88,34 @@ export function dealRolesAuthoritative() {
   }
 
   const deck = buildDeckFromCounts();
+  const count = Math.min(MAX_PLAYERS, deck.length);
+  const assignments = {};
+  const fixed = appState.fixedAssignments || {};
+
+  // 先套用管理員預先指定的固定背號，並從牌池移除對應職業
+  for (let i = 1; i <= count; i++) {
+    const sc = `PLAYER_${String(i).padStart(2, '0')}`;
+    const fixedRole = fixed[sc];
+    if (fixedRole && ROLES[fixedRole]) {
+      const idx = deck.indexOf(fixedRole);
+      if (idx !== -1) {
+        assignments[sc] = fixedRole;
+        deck.splice(idx, 1);
+      }
+    }
+  }
+
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
 
-  const count = Math.min(MAX_PLAYERS, deck.length);
-  const assignments = {};
+  let ptr = 0;
   for (let i = 1; i <= count; i++) {
-    assignments[`PLAYER_${String(i).padStart(2, '0')}`] = deck[i - 1];
+    const sc = `PLAYER_${String(i).padStart(2, '0')}`;
+    if (!assignments[sc]) {
+      assignments[sc] = deck[ptr++];
+    }
   }
 
   appState.seatAssignments = assignments;
@@ -125,14 +162,20 @@ export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0)
   tryLeaveWaitingCamp();
 }
 
-/** 依職業給出初始行囊（含方士的陣眼核心）。 */
+/** 依職業給出初始行囊（含玄甲軍龍影假面、百草靈草、五毒毒蟲、方士陣眼核心）。 */
 function initialInventoryFor(roleId) {
   const inv = [
-    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, qty: 1, desc: '立即回復 2 點體力並解除【裂傷】。' }
+    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' }
   ];
-  if (roleId === 'ROLE_FANGSHI') {
+  if (roleId === 'ROLE_XUANJIA') {
+    inv.push({ ...DRAGON_MASK_ITEM, qty: 1 });
+  } else if (roleId === 'ROLE_HERBALIST') {
+    inv.push({ id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: 2, desc: '煉藥材料（行商固定回收 12G）。' });
+  } else if (roleId === 'ROLE_POISON_LORD') {
+    inv.push({ id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 2, desc: '煉毒／解毒材料（行商固定回收 16G）。' });
+  } else if (roleId === 'ROLE_FANGSHI') {
     inv.push({
-      id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1,
+      id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1, untradeable: true,
       desc: '破除八門長生陣不可或缺的核心法器！'
     });
   }
@@ -164,7 +207,7 @@ function syncPlayerRoleWithAssignment() {
   let talent = null;
   if (role.id === 'ROLE_MILITIA') {
     talent = militiaTalentFor(p.seatCode, appState.roomId, MILITIA_TALENTS);
-    if (talent.includes('強健')) maxHp += 1;
+    if (talent && talent.id === 'TALENT_STRONG') maxHp += 2;
   }
   p.talent = talent;
   p.maxHp = maxHp;
@@ -356,9 +399,9 @@ export function checkinPlayer(seatCodeOverride = null) {
   let talent = null;
   if (role.id === 'ROLE_MILITIA') {
     // 天賦也必須跨裝置一致：用「房間＋背號」當種子，而不是 Math.random，
-    // 否則主持人與玩家看到的天賦會不同（強健 +1 血在兩邊顯示不同就是 bug）。
+    // 否則主持人與玩家看到的天賦會不同。
     talent = militiaTalentFor(seatCode, appState.roomId, MILITIA_TALENTS);
-    if (talent.includes('強健')) maxHp += 1;
+    if (talent && talent.id === 'TALENT_STRONG') maxHp += 2;
   }
 
   appState.player = {
@@ -453,6 +496,8 @@ export function effectiveMaxHp(playerObj = appState.player) {
 export function resetRoundState() {
   appState.gameOver = null;
   appState.altarBroken = false;
+  appState.stelesUnlocked = { 1: false, 2: false, 3: false, 4: false };
+  appState.steleHintsFound = { 1: false, 2: false, 3: false, 4: false };
   appState.puzzlesSolved = { 1: false, 2: false, 3: false, 4: false };
   if (appState.roomMeta) {
     appState.roomMeta.gameOver = null;
@@ -569,8 +614,8 @@ export function processActionDebuffTick() {
   if (!p.debuffs || p.debuffs.length === 0) return;
 
   appState.debuffTickCounter += 1;
-  if (p.talent && p.talent.includes('強健') && appState.debuffTickCounter % 2 === 1) {
-    pushLog('🛡️【強健】天賦生效，本次負面狀態未發作。');
+  if (hasTalent(p, 'TALENT_STRONG') && appState.debuffTickCounter % 2 === 1) {
+    pushLog('💪【強身】天賦生效，本次負面狀態未發作。');
     return;
   }
 
@@ -1188,30 +1233,38 @@ export async function triggerSiteTrapIfArmed(siteCode, siteTitle) {
 
 // ── 討伐異獸（B 版移植） ───────────────────────────────────────
 
+export function computeBeastWinRate(myPower, recPower) {
+  const diff = myPower - recPower;
+  // 平衡公式：戰力恰好達標時約 62% 勝率；低於推薦戰力時下降（最低 12%）；高於推薦戰力最高 88%
+  const raw = 0.62 + diff * 0.09;
+  return Math.min(0.88, Math.max(0.12, raw));
+}
+
 export function openBeastHuntModal() {
   const p = appState.player;
   if (!p) return;
   const stats = getCombatStats(p);
   const power = stats.atk + stats.def;
-  const cooldownMs = 90000;
+  const cooldownMs = HUNT_COOLDOWN_SEC * 1000;
   const elapsed = Date.now() - (appState.lastBeastTime || 0);
   const canHunt = elapsed >= cooldownMs;
   const remainSec = canHunt ? 0 : Math.ceil((cooldownMs - elapsed) / 1000);
 
   const rows = BEAST_ORDER.map(key => {
     const b = BEAST_TIERS[key];
-    const enough = power >= b.recPower;
+    const winPct = Math.round(computeBeastWinRate(power, b.recPower) * 100);
+    const riskColor = winPct >= 65 ? '#86efac' : (winPct >= 40 ? '#fde047' : '#fca5a5');
     return `
       <div class="item-row">
         <div>
           <div style="font-weight:700; color:var(--gold-light);">${b.icon} ${b.name}</div>
           <div style="font-size:0.74rem; color:var(--text-muted);">${b.desc}</div>
-          <div style="font-size:0.72rem; color:${enough ? '#86efac' : '#fca5a5'};">
-            建議戰力 ${b.recPower}（你的戰力：${power}）・賞銀 ${b.rewardGold} G
+          <div style="font-size:0.72rem; margin-top:3px;">
+            預估勝率：<strong style="color:${riskColor};">${winPct}%</strong>（推薦戰力 ${b.recPower}）・賞銀 ${b.rewardGold} G
             ${b.dropRelic ? '・掉【崑崙古玉】' : ''}${b.dropVenom ? '・掉毒蟲' : ''}${b.dropHerb ? '・掉靈草' : ''}
           </div>
         </div>
-        <button type="button" class="btn ${enough ? 'btn-evil' : 'btn-dark'} btn-sm"
+        <button type="button" class="btn ${winPct >= 50 ? 'btn-evil' : 'btn-dark'} btn-sm"
                 data-action="hunt-beast" data-tier="${key}" ${canHunt ? '' : 'disabled'}>
           ${canHunt ? '討伐' : `冷卻 ${remainSec}s`}
         </button>
@@ -1219,9 +1272,9 @@ export function openBeastHuntModal() {
     `;
   }).join('');
 
-  openModal('🐉 異獸巢穴・討伐祭場', `
+  openModal(`🐉 荒野討伐崑崙異獸（冷卻 ${HUNT_COOLDOWN_SEC}s）`, `
     <p style="font-size:0.84rem; color:var(--text-muted);">
-      討伐需消耗一次行動（冷卻 90 秒）。戰力（攻＋防）達標可穩勝；<strong>戰力不足仍可硬打，但會反被咬傷</strong>。
+      討伐需消耗一次行動（冷卻 ${HUNT_COOLDOWN_SEC} 秒）。採動態勝率結算，苦戰勝出仍可能遭餘波擦傷；<strong>敗北將遭異獸狂暴反噬</strong>${appState.bloodMoon ? '（🌕 血月期間敗北額外 +2 傷）' : ''}。
     </p>
     <div style="background:var(--bg-input); padding:10px; border-radius:8px; margin:10px 0; font-size:0.84rem;">
       你的戰力：<strong style="color:var(--gold-light);">${stats.atk} 攻 ＋ ${stats.def} 防 ＝ ${power}</strong>
@@ -1233,17 +1286,16 @@ export function openBeastHuntModal() {
 export async function huntBeast(tierKey) {
   const p = appState.player;
   const beast = BEAST_TIERS[tierKey];
-  // L7: 倒地（hp 歸 0）狀態不能發起討伐——討伐是主動行動，且戰敗還會再扣血。
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
     return;
   }
   if (!beast) return;
 
-  const cooldownMs = 90000;
+  const cooldownMs = HUNT_COOLDOWN_SEC * 1000;
   const elapsed = Date.now() - (appState.lastBeastTime || 0);
   if (elapsed < cooldownMs) {
-    openModal('⏳ 巢穴氣息未平', `<p>討伐冷卻中，請調息 <strong>${Math.ceil((cooldownMs - elapsed) / 1000)} 秒</strong>。</p>`);
+    openModal('⏳ 荒野氣息未平', `<p>討伐冷卻中，請調息 <strong>${Math.ceil((cooldownMs - elapsed) / 1000)} 秒</strong>。</p>`);
     return;
   }
   appState.lastBeastTime = Date.now();
@@ -1251,23 +1303,31 @@ export async function huntBeast(tierKey) {
 
   const stats = getCombatStats(p);
   const power = stats.atk + stats.def;
-  const win = power >= beast.recPower;
+  const winRate = computeBeastWinRate(power, beast.recPower);
+  const win = Math.random() < winRate;
 
   if (win) {
-    const goldGain = beast.rewardGold;
+    let goldGain = beast.rewardGold;
+    if (hasTalent(p, 'TALENT_MINER')) goldGain = Math.round(goldGain * 1.5);
     p.gold += goldGain;
     const drops = [];
     if (beast.dropHerb) {
-      addInventoryItem({ id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 15, qty: beast.dropHerb, desc: '煉藥材料（行商固定收購價 15G）。' });
-      drops.push(`靈草 ×${beast.dropHerb}`);
+      const herbQty = hasTalent(p, 'TALENT_FARMER') ? beast.dropHerb * 2 : beast.dropHerb;
+      addInventoryItem({ id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: herbQty, desc: '煉藥材料（行商固定回收 12G）。' });
+      drops.push(`靈草 ×${herbQty}`);
     }
     if (beast.dropVenom) {
-      addInventoryItem({ id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 25, qty: beast.dropVenom, desc: '煉毒／解毒材料（行商固定收購價 25G）。' });
+      addInventoryItem({ id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: beast.dropVenom, desc: '煉毒／解毒材料（行商固定回收 16G）。' });
       drops.push(`毒蟲 ×${beast.dropVenom}`);
     }
     if (beast.dropRelic) {
       addInventoryItem({ id: 'relic_jade', name: '🟢 崑崙古玉', category: 'trinket', atk: 0, def: 1, price: 90, qty: 1, desc: '【隨身道具】上古玉髓，防禦力 +1。可與陣眼核心互相替代作為破陣線索。' });
       drops.push('崑崙古玉 ×1');
+    }
+    let grazeNote = '';
+    if (power < beast.recPower + 1 && Math.random() < 0.45) {
+      const graze = await applyDamage(beast.grazeDmg || 2, `${beast.name}臨死反撲`);
+      grazeNote = `<p style="color:#fca5a5; font-weight:700;">⚠️ 苦戰中遭異獸臨死反撲擦傷，體力 -${graze} ❤️！</p>`;
     }
     appState.roomMeta.beastHuntLog.unshift({ seat: p.seatCode, tier: tierKey, win: true, at: Date.now() });
     if (appState.roomMeta.beastHuntLog.length > 30) appState.roomMeta.beastHuntLog.length = 30;
@@ -1275,29 +1335,24 @@ export async function huntBeast(tierKey) {
     pushLog(`🐉 討伐【${beast.name}】成功，獲得 ${goldGain} G${drops.length ? ' 與 ' + drops.join('、') : ''}。`);
     renderGameView();
     schedulePlayerStateSync(true);
-    openModal(`✅ 討伐成功・${beast.name}`, `
-      <p>你的戰力 ${power} 壓過了 ${beast.recPower}，異獸伏誅。</p>
+    openModal(`🏆 討伐大捷・${beast.name}`, `
+      <p>你成功斬殺了 <strong>${beast.name}</strong>（勝率 ${Math.round(winRate * 100)}%）。</p>
       <p style="color:var(--gold-light); font-weight:700;">賞銀 +${goldGain} G${drops.length ? '　掉落：' + drops.join('、') : ''}</p>
+      ${grazeNote}
     `);
     return;
   }
 
-  // 戰敗：被咬傷
   appState.roomMeta.beastHuntLog.unshift({ seat: p.seatCode, tier: tierKey, win: false, at: Date.now() });
   if (appState.roomMeta.beastHuntLog.length > 30) appState.roomMeta.beastHuntLog.length = 30;
   pushRoomMetaToSync();
-  // L11：血月決戰期異獸受月華催動而狂暴，反擊傷害 +2——讓 data.js 中
-  // 「血月期間的主要風險來源」的描述有實際機制對應，而不是純裝飾。
-  // 選傷害加成而非成功率懲罰，是因為本遊戲的勝敗判定是純戰力門檻
-  // （power >= recPower），沒有隨機成功率可調；在既有的 failDamage 上
-  // 疊加是改動最小、也不影響戰力平衡軸（門檻不變）的加成方式。
   const bloodMoonBonus = appState.bloodMoon ? 2 : 0;
-  const dmg = await applyDamage(beast.failDamage + bloodMoonBonus, `${beast.name}反擊${bloodMoonBonus ? '（血月狂暴）' : ''}`);
-  pushLog(`🐉 討伐【${beast.name}】失敗，被反咬 ${dmg} 點！${bloodMoonBonus ? '（🌕 血月加成 +2）' : ''}`);
-  openModal(`❌ 討伐失敗・${beast.name}`, `
-    <p>你的戰力 ${power} 不足以制伏 ${beast.recPower} 戰力的異獸。</p>
-    <p style="color:#fca5a5; font-weight:700;">被反咬 ${dmg} 點傷害。</p>
-    <p style="font-size:0.8rem; color:var(--text-muted);">建議先到行商添購兵器護甲，或找同伴同行。</p>
+  const dmg = await applyDamage(beast.failDamage + bloodMoonBonus, `${beast.name}狂暴猛襲${bloodMoonBonus ? '（血月狂暴）' : ''}`);
+  pushLog(`🐉 討伐【${beast.name}】失利，負傷撤退扣除 ${dmg} 點！${bloodMoonBonus ? '（🌕 血月加成 +2）' : ''}`);
+  openModal(`💥 討伐失利・${beast.name}`, `
+    <p>不敵 <strong>${beast.name}</strong> 的狂暴猛襲（勝率 ${Math.round(winRate * 100)}%）。</p>
+    <p style="color:#fca5a5; font-weight:700;">負傷撤退，體力扣除 ${dmg} 點（進入 ${HUNT_COOLDOWN_SEC} 秒冷卻）。</p>
+    <p style="font-size:0.8rem; color:var(--text-muted);">建議先到行商添購神兵寶甲提升戰力。</p>
   `);
 }
 
@@ -1330,7 +1385,7 @@ export function renderGameView() {
   document.getElementById('hudRoleName').textContent = disguised ? '民兵（防窺易容）' : role.name;
   document.getElementById('hudRolePassive').textContent = disguised
     ? '防窺已啟動：對外隱藏真實職業與血量（點擊右上角「顯露真身」查看）'
-    : (p.talent ? `覺醒天賦：${p.talent}` : role.passive);
+    : (p.talent ? `覺醒天賦：${talentLabel(p)}` : role.passive);
 
   // 防窺狀態一律顯示 6/6，避免旁觀者從螢幕讀出真身（皇帝只有 10 血，一看就穿）。
   document.getElementById('hudHpVal').textContent = disguised ? '6 / 6 ❤️' : `${p.hp} / ${p.maxHp} ❤️`;
@@ -1485,14 +1540,25 @@ function renderInventory(p, disguised) {
 function renderPuzzleProgress() {
   document.getElementById('fourSymbolsGrid').innerHTML = [1, 2, 3, 4].map(idx => {
     const pz = FOUR_SYMBOL_PUZZLES[idx];
-    const solved = appState.puzzlesSolved[idx];
+    const solved = !!(appState.puzzlesSolved && appState.puzzlesSolved[idx]);
+    const unlocked = !!(appState.stelesUnlocked && appState.stelesUnlocked[idx]);
+    const hintFound = !!(appState.steleHintsFound && appState.steleHintsFound[idx]);
+    let badge = '🔒';
+    let subText = hintFound ? '已獲提示碑文・待掃碑解鎖' : '須掃描實體殘碑 QR 解鎖';
+    if (solved) {
+      badge = '✅';
+      subText = `已拓印秘數：【${pz.digit}】`;
+    } else if (unlocked) {
+      badge = '🔓';
+      subText = '已解鎖・點擊參悟古陣考題';
+    }
     return `
-      <div class="four-cell ${solved ? 'solved' : ''}">
+      <div class="four-cell ${solved ? 'solved' : ''}" style="cursor:pointer;" data-action="open-stele-cell" data-puzzle-idx="${idx}">
         <div style="font-weight:800; font-size:0.84rem; color:${solved ? '#86efac' : 'var(--gold-light)'};">
-          ${solved ? '✅' : '🔒'} ${pz.name}
+          ${badge} ${pz.name}
         </div>
         <div style="font-size:0.74rem; color:var(--text-muted); margin-top:3px;">
-          ${solved ? `已拓印秘數：【${pz.digit}】` : '尚未破解古陣考題'}
+          ${subText}
         </div>
       </div>
     `;
@@ -1560,13 +1626,12 @@ export function addInventoryItem(itemObj) {
 
 export async function handleExploreSite() {
   const p = appState.player;
-  // L7: 血量歸零即「倒地」——探索是消耗行動，倒地時應被主持人補血（天恩）或解毒後才能繼續。
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
     return;
   }
   const now = Date.now();
-  const cooldownMs = (p.talent && p.talent.includes('腳力')) ? 20000 : 30000;
+  const cooldownMs = 30000;
   const elapsed = now - appState.lastExploreTime;
 
   if (elapsed < cooldownMs) {
@@ -1580,27 +1645,27 @@ export async function handleExploreSite() {
 
   const r = Math.random();
   if (r < 0.36) {
-    const qty = (p.talent && p.talent.includes('採藥')) ? 2 : 1;
+    const qty = hasTalent(p, 'TALENT_FARMER') ? 2 : 1;
     addInventoryItem({
-      id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 15, qty,
-      desc: '煉藥材料（行商固定收購價 15G）。'
+      id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty,
+      desc: '煉藥材料（行商固定回收 12G）。'
     });
     pushLog(`秘境採藥成功！獲得【崑崙靈草】×${qty}。`);
     openModal('🌿 採得崑崙靈草', `<p>你在靈脈石縫中採得 <strong>崑崙靈草 ×${qty}</strong>！</p>`);
   } else if (r < 0.68) {
     addInventoryItem({
-      id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 25, qty: 1,
-      desc: '煉毒／解毒材料（行商固定收購價 25G）。'
+      id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 1,
+      desc: '煉毒／解毒材料（行商固定回收 16G）。'
     });
     pushLog('秘境捕獲【異域毒蟲】×1。');
     openModal('🦂 捕獲異域毒蟲', '<p>你小心翼翼裝入竹筒，獲得 <strong>異域毒蟲 ×1</strong>！</p>');
   } else if (r < 0.86) {
-    const goldGain = 25 + Math.floor(Math.random() * 21);
+    let goldGain = 25 + Math.floor(Math.random() * 21);
+    if (hasTalent(p, 'TALENT_MINER')) goldGain = Math.round(goldGain * 1.5);
     p.gold += goldGain;
     pushLog(`在古修洞府尋獲碎銀 ${goldGain} G！`);
     openModal('💰 洞府遺珍', `<p>你打開塵封石匣，獲得 <strong>${goldGain} G</strong> 銀兩！</p>`);
   } else {
-    // 遭遇異獸襲擊：走統一的 applyDamage，這樣護體金鐘／忠魂護駕／龍影假面全都生效。
     const dmg = await applyDamage(2, '崑崙守護異獸');
     pushLog(`遭遇崑崙守護異獸襲擊，體力 -${dmg}！`);
     openModal('🐉 遭遇異獸襲擊', `<p>守護異獸撲擊而來，你受到 <strong>${dmg} 點</strong> 傷害（防禦已減免）。</p>`);
@@ -1609,87 +1674,199 @@ export async function handleExploreSite() {
   schedulePlayerStateSync(true);
 }
 
-// ── 行商 ───────────────────────────────────────────────────────
-
-export function openMerchantModal() {
+export async function handleHerbValleySite() {
   const p = appState.player;
-  // L7: 倒地狀態下買賣也是「行動」，一律擋下（與探索／討伐／施法同一閘門口徑）。
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
     return;
   }
-  const discount = (p.talent && p.talent.includes('辯才')) ? 0.85 : 1;
+  const now = Date.now();
+  const cooldownMs = 30000;
+  const elapsed = now - appState.lastExploreTime;
+  if (elapsed < cooldownMs) {
+    const remain = Math.ceil((cooldownMs - elapsed) / 1000);
+    openModal('⏳ 秘谷靈氣未復', `<p>神農秘谷採集冷卻中，請調息 <strong>${remain} 秒</strong> 後再行採集。</p>`);
+    return;
+  }
+  appState.lastExploreTime = now;
+  processActionDebuffTick();
+
+  const isFarmer = hasTalent(p, 'TALENT_FARMER');
+  const herbQty = isFarmer ? 2 : 1;
+  addInventoryItem({
+    id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: herbQty,
+    desc: '煉藥材料（行商固定回收 12G）。'
+  });
+  let extraMsg = '';
+  if (Math.random() < 0.35) {
+    addInventoryItem({
+      id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 1,
+      desc: '煉毒／解毒材料（行商固定回收 16G）。'
+    });
+    extraMsg = '，並順手捕獲 <strong>異域毒蟲 ×1</strong>';
+  }
+  pushLog(`🌿 探索神農秘谷，採得【崑崙靈草】×${herbQty}${extraMsg ? '與【異域毒蟲】×1' : ''}！`);
+  renderGameView();
+  schedulePlayerStateSync(true);
+  openModal('🌿 神農秘谷採集成功', `<p>你採集到了 <strong>崑崙靈草 ×${herbQty}</strong>${extraMsg}！${isFarmer ? '<br/><span style="color:var(--gold-light);">🌿【菜農】天賦生效：雙倍採收！</span>' : ''}</p>`);
+}
+
+// ── 行商 ───────────────────────────────────────────────────────
+
+export function openMerchantModal() {
+  const p = appState.player;
+  if (!p || p.hp <= 0) {
+    showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
+    return;
+  }
+  const isEloquent = hasTalent(p, 'TALENT_ELOQUENT');
+  const discount = isEloquent ? 0.8 : 1;
+  const sellRate = isEloquent ? 0.9 : 0.7;
 
   const buyListHtml = SHOP_CATALOG.map(item => {
     const finalPrice = Math.round(item.price * discount);
-    const maskNote = item.id === 'ITEM_DRAGON_MASK'
-      ? '<div style="font-size:0.72rem; color:#fca5a5;">僅玄甲軍（及其他自愿冒充者）值得入手：血量 +3，但承傷 ×2。</div>'
-      : '';
     return `
       <div class="item-row">
         <div>
           <div style="font-weight:700; color:var(--gold-light);">${item.name}（${finalPrice} G）</div>
           <div style="font-size:0.74rem; color:var(--text-muted);">${item.desc}</div>
-          ${maskNote}
         </div>
         <button type="button" class="btn btn-gold btn-sm" data-action="buy-shop-item" data-item-id="${item.id}" data-price="${finalPrice}">購買</button>
       </div>
     `;
   }).join('');
 
-  const sellable = p.inventory.filter(i => i.id !== 'altar_core');
+  const sellable = p.inventory.filter(i => i.id !== 'altar_core' && i.id !== 'ITEM_DRAGON_MASK' && !i.untradeable);
   const sellListHtml = sellable.length === 0
     ? '<div style="font-size:0.8rem; color:var(--text-muted);">行囊內無可出售物品</div>'
     : sellable.map(item => {
         let sellPrice = 0;
-        if (item.id === 'herb') sellPrice = 15;
-        else if (item.id === 'venom') sellPrice = 25;
-        else sellPrice = Math.max(5, Math.round((item.price || 20) * 0.7));
+        if (item.id === 'herb') sellPrice = isEloquent ? 15 : 12;
+        else if (item.id === 'venom') sellPrice = isEloquent ? 20 : 16;
+        else sellPrice = Math.max(5, Math.round((item.price || 20) * sellRate));
         return `
           <div class="item-row">
             <div>
               <strong style="font-size:0.85rem;">${item.name} ×${item.qty}</strong>
-              <div style="font-size:0.72rem; color:var(--text-muted);">回收價（70%）：${sellPrice} G</div>
+              <div style="font-size:0.72rem; color:var(--text-muted);">回收價（${Math.round(sellRate * 100)}%）：${sellPrice} G</div>
             </div>
             <button type="button" class="btn btn-dark btn-sm" data-action="sell-bag-item" data-item-id="${item.id}" data-sell-price="${sellPrice}">出售 +${sellPrice}G</button>
           </div>
         `;
       }).join('');
 
-  openModal('🏪 迷陣行商據點', `
+  openModal('🏪 迷陣黑市行商驛站', `
     <div style="margin-bottom:10px; font-weight:700; color:var(--gold-light);">
-      隨身銀兩：${p.gold} G ${discount < 1 ? '（辯才 85 折生效中）' : ''}
+      隨身銀兩：${p.gold} G ${isEloquent ? '（🗣️ 辯才：購買 8 折／回收 90% 生效中）' : ''}
     </div>
     <div style="font-weight:700; font-size:0.84rem; margin-bottom:6px; color:var(--text-muted);">【購買丹藥與神兵護甲】</div>
     ${buyListHtml}
-    <div style="font-weight:700; font-size:0.84rem; margin:12px 0 6px; color:var(--text-muted);">【行商回收（裝備道具 70%／靈草 15G／毒蟲 25G）】</div>
+    <div style="font-weight:700; font-size:0.84rem; margin:12px 0 6px; color:var(--text-muted);">【行商回收（${isEloquent ? '90%' : '70%'}／靈草 ${isEloquent ? 15 : 12}G／毒蟲 ${isEloquent ? 20 : 16}G）】</div>
     ${sellListHtml}
   `);
 }
 
-// ── 殘碑考題 ───────────────────────────────────────────────────
+// ── 殘碑考題與提示碑文 ───────────────────────────────────────────
 
-export function openPuzzleChallengeModal(idx) {
+export function unlockSteleByScan(idx) {
   const pz = FOUR_SYMBOL_PUZZLES[idx];
-  openModal(`🗿 ${pz.name}・古陣考題`, `
-    <p style="font-size:0.88rem; line-height:1.6;">${pz.question}</p>
-    <div style="margin:12px 0;">
-      <label class="field-label" for="puzzleAnswerInput">請輸入破碑答案（答錯將受碑靈反噬扣 1 點體力）</label>
-      <input type="text" id="puzzleAnswerInput" placeholder="請輸入答案" />
+  if (!pz) return;
+  if (!appState.stelesUnlocked) appState.stelesUnlocked = { 1: false, 2: false, 3: false, 4: false };
+  if (!appState.stelesUnlocked[idx]) {
+    appState.stelesUnlocked[idx] = true;
+    pushLog(`🔓 親臨掃描【${pz.name}】，殘碑封印已解除，現可參悟碑上古陣謎題！`);
+    renderGameView();
+  }
+  openPuzzleChallengeModal(idx);
+}
+
+export function unlockSteleHintByScan(idx) {
+  const pz = FOUR_SYMBOL_PUZZLES[idx];
+  if (!pz) return;
+  if (!appState.steleHintsFound) appState.steleHintsFound = { 1: false, 2: false, 3: false, 4: false };
+  appState.steleHintsFound[idx] = true;
+  pushLog(`📜 掃描提示碑文，獲得【${pz.name}】破題線索！`);
+  renderGameView();
+  openModal(`📜 提示碑文・${pz.name}`, `
+    <div style="background:rgba(212,175,55,0.1); padding:12px; border-radius:8px; border:1px solid var(--border-gold-strong); font-size:0.88rem; color:var(--gold-light); line-height:1.6;">
+      ${pz.hint}
     </div>
-    <button type="button" class="btn btn-gold btn-block" data-action="submit-puzzle-answer" data-puzzle-idx="${idx}">
-      拓印殘碑碎片
-    </button>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin-top:10px;">
+      線索已收錄，前往掃描 <strong>${pz.name}</strong>（<code>${pz.siteCode}</code>）即可解鎖考題並作答！
+    </p>
   `);
 }
 
-export async function verifyPuzzleAnswer(idx) {
+export function openSteleLockedInfoModal(idx) {
   const pz = FOUR_SYMBOL_PUZZLES[idx];
-  const ans = (document.getElementById('puzzleAnswerInput')?.value || '').trim();
+  if (!pz) return;
+  const hintFound = !!(appState.steleHintsFound && appState.steleHintsFound[idx]);
+  openModal(`🔒 ${pz.name}（尚未掃描解鎖）`, `
+    <p style="font-size:0.88rem; color:#d1d5db; margin-top:0;">
+      此殘碑目前仍被古陣霧氣籠罩，<strong>必須親臨場地掃描【${pz.name}】（<code>${pz.siteCode}</code>）</strong> 後方可解鎖題目並作答！
+    </p>
+    ${hintFound
+      ? `<div style="background:var(--bg-input); padding:10px; border-radius:8px; border:1px solid var(--border-gold); font-size:0.82rem; color:var(--gold-light); margin-bottom:12px;">${pz.hint}</div>`
+      : '<p style="font-size:0.78rem; color:var(--text-muted);">💡 提示：場地各處亦散落著「提示碑文」QR Code，掃描後可預先獲得破題線索。</p>'
+    }
+    <button type="button" class="btn btn-gold btn-block" data-action="open-scanner">📷 開啟掃碼器前往掃描殘碑</button>
+  `);
+}
 
-  // 倒地者不能繼續解碑：與 executeRoleSkill／huntBeast 的倒地封鎖一致。
-  // 過去這裡沒有 hp 檢查，倒地玩家可以繼續答題，答錯還會再吃一次反噬傷害
-  // （hp 停在 0，日誌卻一直印「扣 1 點體力」），答對則照樣拓印得分。
+export function openPuzzleChallengeModal(idx) {
+  const pz = FOUR_SYMBOL_PUZZLES[idx];
+  if (!pz) return;
+  if (!appState.stelesUnlocked || !appState.stelesUnlocked[idx]) {
+    openSteleLockedInfoModal(idx);
+    return;
+  }
+
+  const hintFound = !!(appState.steleHintsFound && appState.steleHintsFound[idx]);
+  const hintBlockHtml = hintFound
+    ? `<div style="background:rgba(212,175,55,0.1); padding:10px; border-radius:8px; border:1px solid var(--border-gold-strong); font-size:0.8rem; color:var(--gold-light); margin-bottom:10px;">${pz.hint}</div>`
+    : '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:10px;">（尚未掃描此碑對應的「提示碑文 QR Code」，若覺得題目深奧可先尋找提示碑文）</div>';
+
+  if (appState.puzzlesSolved && appState.puzzlesSolved[idx]) {
+    openModal(`🗿 ${pz.name}（已拓印破除）`, `
+      <p style="font-size:0.88rem; color:#d1d5db; margin-top:0;">${pz.question}</p>
+      ${hintBlockHtml}
+      <p style="color:#86efac; font-weight:800;">✅ 碑文金光流轉，你已成功拓印秘數：【<span style="font-size:1.15rem;">${pz.digit}</span>】。</p>
+    `);
+    return;
+  }
+
+  const optionBtnsHtml = Array.isArray(pz.options) && pz.options.length > 0
+    ? pz.options.map(opt => `
+        <button type="button" class="btn btn-dark btn-block" style="text-align:left; margin-bottom:6px;"
+                data-action="submit-puzzle-answer" data-puzzle-idx="${idx}" data-choice="${opt.key}">
+          ${opt.label}
+        </button>
+      `).join('')
+    : `
+      <div style="margin:12px 0;">
+        <label class="field-label" for="puzzleAnswerInput">請輸入破碑答案（答錯將受碑靈反噬扣 1 點體力）</label>
+        <input type="text" id="puzzleAnswerInput" placeholder="請輸入答案" />
+      </div>
+      <button type="button" class="btn btn-gold btn-block" data-action="submit-puzzle-answer" data-puzzle-idx="${idx}">
+        拓印殘碑碎片
+      </button>
+    `;
+
+  openModal(`🗿 參悟【${pz.name}】`, `
+    <p style="font-size:0.9rem; color:var(--gold-light); font-weight:700; line-height:1.6; margin-top:0;">${pz.question}</p>
+    ${hintBlockHtml}
+    <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">請選擇正確的古陣真訣（答錯將觸發陣法反噬扣 1 點體力）：</div>
+    ${optionBtnsHtml}
+  `);
+}
+
+export async function verifyPuzzleAnswer(idx, choiceKey = null) {
+  const pz = FOUR_SYMBOL_PUZZLES[idx];
+  if (!pz) return;
+  const ans = choiceKey !== null && choiceKey !== undefined
+    ? String(choiceKey).trim()
+    : (document.getElementById('puzzleAnswerInput')?.value || '').trim();
+
   if (!appState.player || appState.player.hp <= 0) {
     openModal('☠️ 無法行動', '<p>你已倒地，需先由太醫【回春妙手】或主持人天恩救援。</p>');
     return;
@@ -1738,6 +1915,10 @@ export function openAltarBreakModal() {
 export function verifyAltarMantra() {
   const p = appState.player;
   if (!p) return;
+  if (p.hp <= 0) {
+    openModal('☠️ 無法行動', '<p>你已倒地，需先由太醫【回春妙手】或主持人天恩救援。</p>');
+    return;
+  }
 
   // 破陣前置一律在這裡擋，不能只擋在彈窗的顯示層。
   // 否則任何人只要知道真言就能直接破陣，四象殘碑與陣眼核心等於沒有意義。
@@ -1776,6 +1957,10 @@ export function openCraftFurnaceModal() {
     openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】擁有煉藥／製毒技能權限！</p>');
     return;
   }
+  if (p.hp <= 0) {
+    showToast('☠️ 你已倒地，無法開爐煉製');
+    return;
+  }
 
   const herbs = p.inventory.find(i => i.id === 'herb')?.qty || 0;
   const venoms = p.inventory.find(i => i.id === 'venom')?.qty || 0;
@@ -1783,25 +1968,25 @@ export function openCraftFurnaceModal() {
 
   const recipeButtons = isHerbalist
     ? `
-      <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="antidote">
-        💊 煉製【清心解毒丸】（解除普通中毒）
+      <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="heal_pill">
+        💊 煉製【九轉回春丹】（+2 體力／解裂傷・需 1 靈草）
       </button>
-      <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="super_antidote">
-        ✨ 煉製【神農奇毒丹】（徹底清除奇毒）
+      <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="detox_pill">
+        ✨ 煉製【清心解毒丸】（清除中毒與奇毒・需 1 靈草 + 1 毒蟲）
       </button>
     `
     : `
       <button type="button" class="btn btn-evil" data-action="craft-potion" data-recipe="poison_vial">
-        ☠️ 煉製【五毒散】（可對目標下毒）
+        ☠️ 煉製【五毒散】（對目標下毒・需 1 毒蟲）
       </button>
-      <button type="button" class="btn btn-good" data-action="craft-potion" data-recipe="super_antidote">
-        ✨ 煉製【神農奇毒丹】（徹底清除奇毒）
+      <button type="button" class="btn btn-evil" data-action="craft-potion" data-recipe="super_poison_pill">
+        🕷️ 煉製【劇毒蠱丸】（對目標種下奇毒・需 1 靈草 + 1 毒蟲）
       </button>
     `;
 
   const recipeNote = isHerbalist
-    ? `💊 清心解毒丸：<strong>2 靈草</strong>　✨ 神農奇毒丹：<strong>1 毒蟲 ＋ 1 靈草</strong>（以毒攻毒）`
-    : `☠️ 五毒散：<strong>1 毒蟲 ＋ 1 靈草</strong>　✨ 神農奇毒丹：<strong>1 毒蟲 ＋ 1 靈草</strong>`;
+    ? '💊 九轉回春丹：<strong>1 靈草</strong>　✨ 清心解毒丸：<strong>1 靈草 ＋ 1 毒蟲</strong>'
+    : '☠️ 五毒散：<strong>1 毒蟲</strong>　🕷️ 劇毒蠱丸：<strong>1 靈草 ＋ 1 毒蟲</strong>';
 
   openModal(isHerbalist ? '⚗️ 神農煉丹爐（百草先生專屬）' : '☠️ 萬毒煉蠱爐（五毒教主專屬）', `
     <p style="font-size:0.84rem; color:var(--text-muted);">
@@ -1820,28 +2005,30 @@ export function executeCraftPotion(recipe) {
     openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】可執行煉製！</p>');
     return;
   }
-  if (recipe === 'poison_vial' && p.roleId !== 'ROLE_POISON_LORD') {
-    openModal('🚫 權限不足', '<p>僅限【五毒教主】可煉製劇毒【五毒散】！</p>');
+  if (p.hp <= 0) {
+    showToast('☠️ 你已倒地，無法開爐煉製');
     return;
   }
-  if (recipe === 'antidote' && p.roleId !== 'ROLE_HERBALIST') {
-    openModal('🚫 權限不足', '<p>僅限【百草先生】可煉製【清心解毒丸】！</p>');
+  if ((recipe === 'poison_vial' || recipe === 'super_poison_pill') && p.roleId !== 'ROLE_POISON_LORD') {
+    openModal('🚫 權限不足', '<p>僅限【五毒教主】可煉製劇毒丹藥！</p>');
+    return;
+  }
+  if ((recipe === 'heal_pill' || recipe === 'detox_pill') && p.roleId !== 'ROLE_HERBALIST') {
+    openModal('🚫 權限不足', '<p>僅限【百草先生】可煉製療傷解毒丹藥！</p>');
     return;
   }
 
-  // 每個配方各自算料，不要一個配方綁死全部材料。
-  // 清心解毒丸是「解毒」不是「製毒」，只需要靈草；需要毒蟲的只有以毒攻毒的奇毒丹與五毒散。
   const herbItem = p.inventory.find(i => i.id === 'herb');
   const venomItem = p.inventory.find(i => i.id === 'venom');
-  const needHerb = recipe === 'antidote' ? 2 : 1;
-  const needVenom = recipe === 'antidote' ? 0 : 1;
-  const lackHerb = (herbItem?.qty || 0) < needHerb;
+  const needHerb = (recipe === 'poison_vial') ? 0 : 1;
+  const needVenom = (recipe === 'heal_pill') ? 0 : 1;
+  const lackHerb = needHerb > 0 && (herbItem?.qty || 0) < needHerb;
   const lackVenom = needVenom > 0 && (venomItem?.qty || 0) < needVenom;
   if (lackHerb || lackVenom) {
     const need = [];
     if (needHerb > 0) need.push(`${needHerb} 株崑崙靈草`);
     if (needVenom > 0) need.push(`${needVenom} 隻異域毒蟲`);
-    openModal('⚠️ 材料不足', `<p>此配方需要 <strong>${need.join(' ＋ ')}</strong>，請先前往秘境探索點採集，或向行商購買。</p>`);
+    openModal('⚠️ 材料不足', `<p>此配方需要 <strong>${need.join(' ＋ ')}</strong>，請先前往神農秘谷採集，或向行商購買。</p>`);
     return;
   }
 
@@ -1849,14 +2036,17 @@ export function executeCraftPotion(recipe) {
   if (needVenom > 0) venomItem.qty -= needVenom;
   p.inventory = p.inventory.filter(i => i.qty > 0);
 
-  if (recipe === 'antidote') {
-    addInventoryItem({ id: 'antidote', name: '清心解毒丸', category: 'consumable', price: 40, qty: 1, desc: '解除【普通中毒】狀態。' });
+  if (recipe === 'heal_pill') {
+    addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
+    pushLog('百草先生開爐煉丹成功，獲得【九轉回春丹】！');
+  } else if (recipe === 'detox_pill') {
+    addInventoryItem({ id: 'detox_pill', name: '清心解毒丸', category: 'consumable', price: 20, qty: 1, desc: '【丹藥】清除【普通中毒】與【崑崙奇毒】狀態。' });
     pushLog('百草先生開爐煉丹成功，獲得【清心解毒丸】！');
-  } else if (recipe === 'super_antidote') {
-    addInventoryItem({ id: 'super_antidote', name: '神農奇毒丹', category: 'consumable', price: 65, qty: 1, desc: '徹底清除【崑崙奇毒】。' });
-    pushLog('開爐煉製成功，獲得【神農奇毒丹】！');
+  } else if (recipe === 'super_poison_pill') {
+    addInventoryItem({ id: 'super_poison_pill', name: '🕷️ 劇毒蠱丸', category: 'consumable', price: 36, qty: 1, desc: '劇毒蠱丸，可對目標種下【崑崙奇毒】（每次行動 -2 血）。' });
+    pushLog('五毒教主煉蠱成功，獲得【劇毒蠱丸】！');
   } else {
-    addInventoryItem({ id: 'poison_vial', name: '☠️ 五毒散', category: 'consumable', price: 45, qty: 1, desc: '劇毒藥粉，可對目標施毒。' });
+    addInventoryItem({ id: 'poison_vial', name: '☠️ 五毒散', category: 'consumable', price: 24, qty: 1, desc: '劇毒藥粉，可對目標施毒（每次行動 -1 血）。' });
     pushLog('五毒教主煉蠱成功，獲得【五毒散】！');
   }
   renderGameView();
@@ -1872,12 +2062,85 @@ export function onDragonMaskEquipped(playerObj = appState.player) {
   if (masked && !playerObj.maskHpBonusApplied) {
     playerObj.maskHpBonusApplied = true;
     playerObj.maxHp = (playerObj.maxHp || 6) + 3;
-    playerObj.hp = Math.min(playerObj.maxHp, (playerObj.hp || 6) + 3);
+    if (playerObj.hp > 0) {
+      playerObj.hp = Math.min(playerObj.maxHp, playerObj.hp + 3);
+    }
     pushLog('🐲 戴上龍影假面：血量上限 +3（承傷 ×2、觀星顯示疑似龍氣）。');
   } else if (!masked && playerObj.maskHpBonusApplied) {
     playerObj.maskHpBonusApplied = false;
     playerObj.maxHp = Math.max(1, (playerObj.maxHp || 6) - 3);
-    playerObj.hp = Math.min(playerObj.maxHp, playerObj.hp);
+    if (playerObj.hp > 0) {
+      playerObj.hp = Math.max(1, Math.min(playerObj.maxHp, playerObj.hp - 3));
+    }
     pushLog('🐲 卸下龍影假面：血量上限恢復。');
   }
+}
+
+// ── 面對面掃碼互動彈窗（技能 + 自訂贈銀／贈物） ────────────────
+
+export function openScannedPlayerInteractionModal(targetNumRaw) {
+  const p = appState.player;
+  if (!p) return;
+  const targetNum = String(targetNumRaw).padStart(2, '0');
+  const targetCode = `PLAYER_${targetNum}`;
+  if (targetCode === p.seatCode) {
+    openModal('🪪 掃描到自己的背號牌', '<p>這是你自己的實體背號 QR Code，請掃描其他玩家的背號牌以進行面對面互動！</p>');
+    return;
+  }
+
+  const role = ROLES[p.roleId];
+  const targetData = appState.remotePlayers[targetCode] || {};
+  const targetName = targetData.name || '在場俠士';
+  const targetDisguised = targetData.disguiseMode !== false;
+  const targetHpStr = targetData.roleId
+    ? (targetDisguised ? '6 / 6 ❤️（易容中）' : `${targetData.hp} / ${targetData.maxHp} ❤️`)
+    : '尚未報到或離線';
+
+  const rem = skillRemainSec(p);
+  const isEmperorExhausted = role.id === 'ROLE_EMPEROR' && (p.emperorUsedCount || 0) >= 2;
+  const nonTargetRole = ['ROLE_HERBALIST', 'ROLE_MILITIA', 'ROLE_TRAPSMITH'].includes(role.id);
+  const canCast = !nonTargetRole && rem === 0 && !isEmperorExhausted && p.hp > 0;
+
+  let skillLabel = `⚡ 施放【${role.skillName}】`;
+  if (role.id === 'ROLE_EMPEROR') skillLabel = '📜 頒布【虎符徵召】（忠臣雙回2血）';
+  else if (role.id === 'ROLE_XUANJIA') skillLabel = '⚔️ 施展【忠魂護駕】（代其擋傷300s）';
+  else if (role.id === 'ROLE_DOCTOR') skillLabel = '🩺 施展【回春妙手】（助其回2血清毒）';
+  else if (role.id === 'ROLE_DIVINER') skillLabel = '🔭 施展【星象推演】（觀測陣營氣息）';
+  else if (role.id === 'ROLE_NIGHTINGALE') skillLabel = '🐦‍⬛ 施展【夜啼竊影】（隨機盜取財物）';
+
+  const skillHtml = nonTargetRole
+    ? `<div style="font-size:0.78rem; color:var(--text-muted);">你當前的職業技能【${role.skillName}】非對人目標型技能。</div>`
+    : `<button type="button" class="btn btn-gold btn-block" ${canCast ? '' : 'disabled'}
+              data-action="use-skill-on-target" data-target="${targetCode}">
+         ${p.hp <= 0 ? '☠️ 已倒地無法施法' : (isEmperorExhausted ? '👑 天子詔令已用盡 (2/2)' : (rem > 0 ? `⏳ ${role.skillName} 冷卻中 (${rem}s)` : skillLabel))}
+       </button>`;
+
+  const giftableItems = p.inventory.filter(i => i.qty > 0 && i.id !== 'ITEM_DRAGON_MASK' && i.id !== 'altar_core' && !i.untradeable);
+  const itemOpts = giftableItems.length > 0
+    ? giftableItems.map(i => `<option value="${i.id}">${i.name}（持有 ${i.qty}）</option>`).join('')
+    : '<option value="">行囊無可贈與道具</option>';
+
+  openModal(`🪪 面對面互動：#${targetNum} 號（${targetName}）`, `
+    <div style="background:var(--bg-input); padding:10px 12px; border-radius:10px; border:1px solid var(--border-gold); margin-bottom:12px;">
+      <div style="font-weight:800; color:var(--gold-light);">#${targetNum} 號 ・ ${targetName}</div>
+      <div style="font-size:0.78rem; color:#d1d5db; margin-top:2px;">狀態：${targetHpStr}</div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="font-weight:800; font-size:0.86rem; color:var(--gold-light); margin-bottom:6px;">⚡ 一、施放對人職業技能</div>
+      ${skillHtml}
+    </div>
+
+    <div style="border-top:1px dashed var(--border-gold); padding-top:12px;">
+      <div style="font-weight:800; font-size:0.86rem; color:var(--gold-light); margin-bottom:6px;">🎁 二、面對面贈送銀兩或道具</div>
+      <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; margin-bottom:8px;">
+        <input type="number" id="giftGoldAmountInput" min="1" max="${p.gold}" value="${Math.min(20, p.gold)}" placeholder="輸入贈送銀兩數..." />
+        <button type="button" class="btn btn-dark btn-sm" ${p.gold <= 0 ? 'disabled' : ''} data-action="gift-gold-target" data-target="${targetCode}">💰 贈送銀兩</button>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr auto; gap:8px;">
+        <select id="giftItemSelect">${itemOpts}</select>
+        <button type="button" class="btn btn-good btn-sm" ${giftableItems.length === 0 ? 'disabled' : ''} data-action="gift-item-target" data-target="${targetCode}">🎒 贈送 1 件</button>
+      </div>
+    </div>
+  `);
 }

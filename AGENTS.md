@@ -98,7 +98,7 @@
 | 主題根 | `APP/src/sync.js:38` `TOPIC_ROOT` | `kunlun-maze/v2` |
 | 房間殘留期限 | `APP/src/sync.js:42` `STALE_ROOM_MS` | 6 小時 |
 | 預設房號／人數 | `APP/src/state.js:5,14` | `KL2026`／20 人 |
-| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.4.2` |
+| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.0` |
 
 - **部署身分**：`deploy.sh` 用 `gh` CLI（需先 `gh auth login`）；`deploy_cli.ps1` 指定 commit user `Spencer-F3D` / `kanhf28@gmail.com`。
 - **重要**：密碼勿直接手改 `secrets.js`，一律走 `change_passwords.py`（它會同步 secrets.js＋README＋技術文件）。
@@ -125,7 +125,7 @@
 
 ## 8. 目前開發進度
 
-- **目前版本**：`V1.4.2`（回歸修復版），2026-12-15。
+- **目前版本**：`V1.5.0`（V2 玩法整合版），2026-12-15。
 - **git 近期提交**（新→舊）：
   - `0f73fd9` 修復 V1.4.1 回歸：舊局勝負繼承（A）與 debuff 致死不觸發勝利（B）
   - `33b4481` V1.4.1 修復程式碼檢視報告 22 項問題（18 項修復、4 項標註處理）
@@ -154,7 +154,7 @@
 5. **`dev/original/` 單檔是壞的**（報到崩潰），僅供對照，勿部署。
 6. **主題頻道 `kunlun-maze/v2`**：舊版頁面若仍線上污染新局，把 `TOPIC_ROOT` 升 `v3` 即可整體隔離，不必關舊頁。
 7. **同機多分頁測同步不準**：`BroadcastChannel` 會互相補狀態，遮住壞掉的 MQTT 路徑。要用隔離瀏覽器 context（一般＋無痕或兩 profile）驗證雲端同步。
-8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.4.2`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
+8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.0`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
 
 ## 11. 重要設計決策
 

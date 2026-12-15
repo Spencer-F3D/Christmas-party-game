@@ -2,6 +2,30 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.0] — 2026-12-15
+
+**V2 玩法整合版。** 依新版 HTML 方案整合新玩法至現有純靜態 MQTT 架構，並修正原方案多項邏輯與設計缺陷：
+
+### 新增與調整
+
+- **四象殘碑掃碼解鎖與提示碑文（`APP/src/data.js`、`APP/src/game.js`、`APP/src/scanner.js`）**：
+  - 四座殘碑（`SITE_STELE_1..4`）開局預設上鎖，須親臨掃描實體 QR Code 解鎖後始可作答；考題改為四選一古陣真訣（答錯仍受碑靈反噬 1 點傷害）。
+  - 新增 4 組提示碑文 QR Code（`HINT_STELE_1..4`），掃描後永久解鎖對應殘碑線索提示；支援管理員總控台「4張提示碑文海報列印」。
+- **場地站點與探索／討伐平衡（`APP/src/data.js`、`APP/src/game.js`）**：
+  - 場地站點更新為 `SITE_ALTAR`、`SITE_STELE_1..4`、`SITE_MERCHANT`、`SITE_HERB_VALLEY`（神農秘谷 30 秒冷卻採靈草），同時保留舊版 `KUNLUN_*` 代碼向下相容。
+  - 異獸討伐改為 180 秒冷卻與動態勝率公式（`computeBeastWinRate`），苦戰勝出時機率觸發餘波擦傷（`grazeDmg`）；高階崑崙窮奇維持掉落【崑崙古玉】；血月期間敗北仍維持額外 +2 傷。
+- **民兵四大新天賦與起始行囊（`APP/src/data.js`、`APP/src/game.js`）**：
+  - 民兵天賦改為結構化物件：`TALENT_STRONG`（強身：血量上限＋當前血量 +2、負面發作間隔延倍）、`TALENT_ELOQUENT`（辯才：購買 8 折、回收 90%）、`TALENT_MINER`（礦工：探索與討伐銀兩 +50%）、`TALENT_FARMER`（菜農：採集與討伐靈草 ×2）。
+  - 起始行囊：玄甲軍自帶專屬【龍影假面】、百草先生帶 2 靈草、五毒教主帶 2 毒蟲、方士帶【崑崙陣眼核心】。
+- **面對面掃碼互動與煉丹新配方（`APP/src/game.js`、`APP/src/main.js`）**：
+  - 掃描 `PLAYER_XX` 開啟面對面互動彈窗：整合對人技能施放、自訂金額贈銀（`#giftGoldAmountInput`）及可交易道具贈與（`gift-item-target`）。
+  - 百草先生可煉製【九轉回春丹】與【清心解毒丸】（清除普通中毒與奇毒）；五毒教主可煉製【五毒散】與【劇毒蠱丸】（實作對掃描目標種下 `super_poison`）。
+- **管理員固定背號（`APP/src/admin.js`、`APP/src/game.js`）**：支援發牌前預先指定特定背號職業（`fixedAssignments`），剩餘名額再隨機分配。
+
+### 修正（針對 V2html 原方案缺陷）
+
+- 保留並沿用現有 MQTT 遠端結算主鏈路，避免 V2html 6 個對人技能空殼、夜鶯空座刷錢、倒地玩家自行服藥／卸假面復生、祭壇未驗四碑與核心、無邪教勝利判定及缺少純 JS QR 解碼備援等問題。
+
 ## [V1.4.2] — 2026-12-15
 
 **回歸修復版。** 修復 V1.4.1 回歸問題，並正式對齊版本號與發行紀錄：

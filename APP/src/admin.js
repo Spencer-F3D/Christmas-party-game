@@ -1,7 +1,7 @@
 import { HANDLED_ACTIONS } from './actions.js';
 import { appState } from './state.js';
-import { ROLES, SITE_STATIONS, ROLE_ORDER, MILITIA_TALENTS,
-         MIN_PLAYERS, MAX_PLAYERS } from './data.js';
+import { ROLES, SITE_STATIONS, HINT_QR_LIST, ROLE_ORDER, MILITIA_TALENTS,
+         DRAGON_MASK_ITEM, MIN_PLAYERS, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
 import { renderQrSvg } from './qr.js';
 import { computeRoleStats, renderGameView, pushLog } from './game.js';
@@ -103,6 +103,28 @@ export function openAdminConsoleModal(tabOverride = null) {
 
       <div style="max-height:220px; overflow-y:auto; padding-right:2px; margin-bottom:10px;">
         ${stepperRows}
+      </div>
+
+      <div style="background:var(--bg-input); border:1px solid rgba(212,175,55,0.25); border-radius:8px; padding:8px; margin-bottom:10px;">
+        <div style="font-size:0.78rem; font-weight:700; color:var(--gold-light); margin-bottom:6px;">📌 預先指定固定背號（選填，未指定者隨機分配）</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <select id="fixedSeatSelect" style="width:92px; padding:5px 8px; font-size:0.8rem;">
+            ${Array.from({ length: appState.totalPlayers || 20 }, (_, i) => {
+              const sc = `PLAYER_${String(i + 1).padStart(2, '0')}`;
+              return `<option value="${sc}">#${String(i + 1).padStart(2, '0')}</option>`;
+            }).join('')}
+          </select>
+          <select id="fixedRoleSelect" style="flex:1; min-width:120px; padding:5px 8px; font-size:0.8rem;">
+            ${ROLE_ORDER.map(id => `<option value="${id}">${ROLES[id].icon} ${ROLES[id].name}</option>`).join('')}
+          </select>
+          <button type="button" class="btn btn-gold btn-xs" data-action="set-fixed-seat">指定</button>
+          <button type="button" class="btn btn-dark btn-xs" data-action="clear-fixed-seats">清空</button>
+        </div>
+        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
+          ${Object.keys(appState.fixedAssignments || {}).length === 0
+            ? '目前無固定背號指定。'
+            : '已指定：' + Object.entries(appState.fixedAssignments).map(([sc, rid]) => `${sc.replace('PLAYER_', '#')}→${ROLES[rid]?.name || rid}`).join('、')}
+        </div>
       </div>
 
       <button type="button" class="btn btn-gold btn-block" data-action="randomize-and-broadcast">
@@ -227,6 +249,7 @@ export function openAdminConsoleModal(tabOverride = null) {
   } else if (activeTab === 'tools') {
     const previewOptions = [
       ...SITE_STATIONS.map(s => `<option value="${s.code}">${s.name} (${s.code})</option>`),
+      ...HINT_QR_LIST.map(h => `<option value="${h.code}">${h.title} (${h.code})</option>`),
       ...Array.from({ length: 40 }, (_, i) => {
         const num = String(i + 1).padStart(2, '0');
         return `<option value="PLAYER_${num}">#${num} 號玩家背號 (PLAYER_${num})</option>`;
@@ -237,10 +260,11 @@ export function openAdminConsoleModal(tabOverride = null) {
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
         <button type="button" class="btn btn-gold btn-sm" data-action="open-print-player-qr">🖨️ 40人背號QR分頁列印</button>
         <button type="button" class="btn btn-gold btn-sm" data-action="open-print-site-qr">🖨️ 7場地站點海報列印</button>
+        <button type="button" class="btn btn-gold btn-sm" data-action="open-print-hint-qr">🖨️ 4張提示碑文海報列印</button>
         <button type="button" class="btn btn-evil btn-sm" data-action="toggle-blood-moon">
           🌕 ${appState.bloodMoon ? '關閉血月降臨' : '開啟血月降臨'}
         </button>
-        <button type="button" class="btn btn-good btn-sm" data-action="run-ui-self-check">
+        <button type="button" class="btn btn-good btn-sm" style="grid-column:span 2;" data-action="run-ui-self-check">
           🩺 執行全介面按鈕自檢
         </button>
       </div>
@@ -254,8 +278,8 @@ export function openAdminConsoleModal(tabOverride = null) {
           <button type="button" class="btn btn-gold btn-sm" data-action="verify-qr-roundtrip" style="white-space:nowrap;">🧪 一鍵模擬掃描驗證</button>
         </div>
         <div id="adminQrPreviewBox" style="text-align:center; background:#ffffff; color:#0f172a; padding:10px; border-radius:8px;">
-          ${renderQrSvg('KUNLUN_EXPLORE', 148)}
-          <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">KUNLUN_EXPLORE</div>
+          ${renderQrSvg('SITE_ALTAR', 148)}
+          <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">SITE_ALTAR</div>
         </div>
       </div>
 
@@ -340,13 +364,24 @@ export function launchSoloTestFromAdmin() {
   const chosenRoleId = document.getElementById('soloTestRoleSelect')?.value || 'ROLE_HERBALIST';
   const role = ROLES[chosenRoleId] || ROLES.ROLE_HERBALIST;
 
+  const soloMaxHp = role.id === 'ROLE_MILITIA' ? role.maxHp + 2 : role.maxHp;
+  const soloInv = [
+    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 2, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
+    { id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: 3, desc: '煉藥材料（行商固定回收 12G）。' },
+    { id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 3, desc: '煉毒／解毒材料（行商固定回收 16G）。' },
+    { id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1, untradeable: true, desc: '破陣核心法器！' }
+  ];
+  if (role.id === 'ROLE_XUANJIA') {
+    soloInv.push({ ...DRAGON_MASK_ITEM, qty: 1 });
+  }
+
   appState.player = {
     seatCode: 'PLAYER_01',
     seatNum: '01',
     name: '總控測試官',
     roleId: role.id,
-    hp: role.maxHp,
-    maxHp: role.maxHp,
+    hp: soloMaxHp,
+    maxHp: soloMaxHp,
     gold: 500,
     talent: role.id === 'ROLE_MILITIA' ? MILITIA_TALENTS[0] : null,
     debuffs: [],
@@ -354,17 +389,12 @@ export function launchSoloTestFromAdmin() {
     emperorUsedCount: 0,
     imperialShieldUntil: 0,
     equipment: {
-      weapon: { id: 'xuantie_blade', name: '玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 95, desc: '【武器】攻擊力 +2' },
-      armor: { id: 'gold_mail', name: '金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 100, desc: '【防具】防禦力 +2' },
-      trinket1: { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 70, desc: '【隨身道具】防禦力 +1' },
+      weapon: { id: 'xuantie_blade', name: '中階・玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 42, desc: '【中階武器】攻擊力 +2' },
+      armor: { id: 'gold_mail', name: '中階・金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 45, desc: '【中階防具】防禦力 +2' },
+      trinket1: { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 32, desc: '【隨身道具】防禦力 +1' },
       trinket2: null
     },
-    inventory: [
-      { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 35, qty: 2, desc: '立即回復 2 點體力並解除【裂傷】。' },
-      { id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 15, qty: 3, desc: '煉藥材料（行商固定收購價 15G）。' },
-      { id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 25, qty: 3, desc: '煉毒／解毒材料（行商固定收購價 25G）。' },
-      { id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1, desc: '破陣核心法器！' }
-    ]
+    inventory: soloInv
   };
 
   appState.disguiseMode = false;
@@ -427,6 +457,25 @@ export function renderPrintSiteQrPage() {
       <div>
         <div style="font-family:monospace; font-size:0.95rem; font-weight:900;">${s.code}</div>
         <div style="font-size:0.76rem; color:#475569; margin-top:4px;">${s.sub}</div>
+      </div>
+    </div>
+  `).join('');
+  closeModal();
+  switchExclusiveView('printSiteQrView');
+}
+
+export function renderPrintHintQrPage() {
+  const container = document.getElementById('printSiteQrContent');
+  container.innerHTML = HINT_QR_LIST.map(h => `
+    <div class="site-qr-card">
+      <div>
+        <div style="font-size:0.72rem; font-weight:700; color:#92400e;">《崑崙迷陣：長生劫》線索提示碑文</div>
+        <div style="font-size:1.25rem; font-weight:900; margin:4px 0;">${h.title}</div>
+      </div>
+      <div class="qr-matrix-box">${renderQrSvg(h.code, 152)}</div>
+      <div>
+        <div style="font-family:monospace; font-size:0.95rem; font-weight:900;">${h.code}</div>
+        <div style="font-size:0.76rem; color:#475569; margin-top:4px;">${h.sub}</div>
       </div>
     </div>
   `).join('');
