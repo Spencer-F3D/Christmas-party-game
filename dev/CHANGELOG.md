@@ -2,6 +2,29 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.4.2] — 2026-12-15
+
+**回歸修復版。** 修復 V1.4.1 回歸問題，並正式對齊版本號與發行紀錄：
+
+### 修復
+
+- **舊局勝負繼承（`APP/src/game.js`、`APP/src/sync.js`）**：
+  - `game.js` 新增匯出 `resetRoundState()`，於 `dealRolesAuthoritative`、`applyLocalFallbackDeal` 與換房清理時重置 `gameOver`／`altarBroken`／`puzzlesSolved`／`roomMeta`。
+  - `applyRemoteAssignments` 僅於 `dealStamp` 前進時重置（同局重播不覆寫本局勝負）。
+  - `applyRoomDocData` 新增 `roundFresh` 門檻，阻擋較舊 `dealStamp` 的 retained 殘留灌回舊局勝負。
+- **負面狀態致死未觸發勝利（`APP/src/game.js`）**：抽出共用倒地結算 `settlePlayerKnockout(p, sourceLabel)`，`applyDamage` 與 `processActionDebuffTick` 扣血後皆統一呼叫，確保皇帝因負面狀態歸零時亦觸發邪教勝利判定。
+- **版本號同步**：將 `APP/src/version.js`、`dev/package.json`、`dev/CHANGELOG.md`、`APP/index.html`、`README.md` 與 `AGENTS.md` 同步更新至 `V1.4.2`。
+
+## [V1.4.1] — 2026-12-14
+
+修復程式碼檢視報告 22 項問題（18 項修復、4 項標註處理）：
+
+### 修復
+
+- **高度（5 項）**：天子詔令 `shield` 模式誤要求目標；實作邪教／忠良勝利條件（`declareVictory` 冪等＋本地/遠端雙路徑＋`roomMeta` 同步）；`change_passwords.py` `re.sub` 替代字串轉義；`password_gui.ps1` `$` 展開與顯示密碼按鈕；部署腳本改以 `PIPESTATUS` 帶出真實失敗狀態。
+- **中度（8 項）**：倒地不可服回春丹；龍影假面卸下還原 `maxHp`；管理員人數調整後重算座位表；按鈕自檢結論改由 `unmapped` 決定；夜鶯偷錢不足 12G 退冷卻；虎符徵召探逆黨退還額度；本地／遠端傷害公式統一；倒地者封鎖答題與頒詔。
+- **低度（9 項）**：QR 解碼上限對齊 53B；掃碼光學回退門檻調整；`confused` 補 +1 傷害實作；`recPower` 文件對齊 7；`check_all.py` SKIP 不再誤報、`check-imports.mjs` 剝除註解／字串；`mqttlite` 死連線 `onCloseCb` 單次呼叫。
+
 ## [V1.4.0] — 2026-12-14
 
 **同步歸正版。** 兩輪全面審查（高／中嚴重度 16 項）後的集中修復版。核心發現是一個
