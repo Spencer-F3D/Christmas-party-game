@@ -3,13 +3,13 @@ import { ALTAR_MANTRA } from './secrets.js';
 import {
   ROLES, MILITIA_TALENTS, DRAGON_MASK_ITEM, FOUR_SYMBOL_PUZZLES,
   SHOP_CATALOG, BEAST_TIERS, BEAST_ORDER,
-  HUNT_COOLDOWN_SEC, MIN_PLAYERS, MAX_PLAYERS
+  HUNT_COOLDOWN_SEC, MIN_PLAYERS, MAX_PLAYERS, lookupItemDef
 } from './data.js';
-import { showToast, openModal, switchExclusiveView } from './ui.js';
+import { showToast, openModal, switchExclusiveView, escapeHtml } from './ui.js';
 import {
   subscribeToRoom, schedulePlayerStateSync, publishAuthoritativeDeal,
   pushRoomMetaToSync, applyRemoteSeatPatch, damageRemoteSeat,
-  isDealAuthoritative, applyRoomDocData
+  isDealAuthoritative, applyRoomDocData, nextRemoteEventTs
 } from './sync.js';
 import { dealSeats, militiaTalentFor } from './seeded.js';
 
@@ -127,6 +127,7 @@ export function dealRolesAuthoritative() {
   populateSeatDropdown();
 
   publishAuthoritativeDeal(assignments, count);
+  syncPlayerRoleWithAssignment(true);
   return { assignments, total: count };
 }
 
@@ -159,7 +160,7 @@ export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0)
   if (isNewRound) resetRoundState();
 
   populateSeatDropdown();
-  syncPlayerRoleWithAssignment();
+  syncPlayerRoleWithAssignment(isNewRound);
   // 候陣營地（V1.3.1）：權威牌可能就是此刻抵達的，試著把候陣玩家轉入遊戲。
   tryLeaveWaitingCamp();
 }
@@ -189,18 +190,18 @@ function initialInventoryFor(roleId) {
  * 沒有這一步，先報到的人會一直停在舊職業（或臨時民兵），
  * 主持人發完牌後他的手機看起來像沒反應。
  */
-function syncPlayerRoleWithAssignment() {
+function syncPlayerRoleWithAssignment(forceNewRound = false) {
   const p = appState.player;
   if (!p) return;
   const nextRoleId = appState.seatAssignments[p.seatCode];
-  if (!nextRoleId || nextRoleId === p.roleId) return;
+  if (!nextRoleId || (!forceNewRound && nextRoleId === p.roleId)) return;
 
   const role = ROLES[nextRoleId];
   if (!role) return;
 
   // L13：記住舊職業名。斷線降級期間玩家手上可能拿著「離線種子牌」（或上一場
   // 權威牌）的職業，重連後這裡會被主持人最新的權威牌整份覆蓋——體力、技能、
-  // 冷卽全部重置。這是合理降級，但不能默默發生：把「舊→新」明確告訴玩家，
+  // 冷卻全部重置。這是合理降級，但不能默默發生：把「舊→新」明確告訴玩家，
   // 否則他會覺得職業憑空被換掉（例如正準備放技能，技能按鈕卻變了）。
   const oldRole = ROLES[p.roleId];
 
@@ -215,10 +216,21 @@ function syncPlayerRoleWithAssignment() {
   p.maxHp = maxHp;
   p.hp = maxHp;
   p.debuffs = [];
-  // 換職業等於換一局：技能冷卻與護體金鐘一併歸零，避免舊職業的冷卻卡住新技能。
+  // 換職業或開新局：技能冷卻與護體金鐘一併歸零，避免舊局狀態帶入新局。
   p.skillCooldownEnd = 0;
   p.emperorUsedCount = 0;
   p.imperialShieldUntil = 0;
+  if (forceNewRound) {
+    p.gold = 60;
+    p.equipment = { weapon: null, armor: null, trinket1: null, trinket2: null };
+    p.inventory = initialInventoryFor(role.id);
+    p.lastDebuffTickAt = 0;
+    p.maskHpBonusApplied = false;
+    p.maskBonusHp = 3;
+    p.soloTest = false;
+    appState.logs = [];
+    appState.debuffTickCounter = 0;
+  }
 
   // STATIC-03：清理舊職業專屬物品與龍影假面狀態，並補發新職業起始道具
   if (role.id !== 'ROLE_FANGSHI') {
@@ -334,12 +346,25 @@ export function renderWaitingCampStatus() {
 export function populateSeatDropdown() {
   const sel = document.getElementById('lobbySeatSelect');
   const capTag = document.getElementById('lobbyCapacityTag');
-  const maxSeats = Math.max(1, Math.min(MAX_PLAYERS, appState.totalPlayers || 20));
-  if (capTag) capTag.textContent = `本局配置：${maxSeats} 人`;
+  const maxSeats = typeof appState.totalPlayers === 'number'
+    ? Math.max(0, Math.min(MAX_PLAYERS, appState.totalPlayers))
+    : 20;
+  if (capTag) {
+    capTag.textContent = maxSeats === 0
+      ? '本局配置：0 人（待主持人配置）'
+      : `本局配置：${maxSeats} 人`;
+  }
   if (!sel) return;
 
   const prevVal = sel.value;
   sel.innerHTML = '';
+  if (maxSeats === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '（目前配置為 0 人，請由主持人配置人數）';
+    sel.appendChild(opt);
+    return;
+  }
   for (let i = 1; i <= maxSeats; i++) {
     const num = String(i).padStart(2, '0');
     const seatCode = `PLAYER_${num}`;
@@ -366,7 +391,13 @@ export function checkinPlayer(seatCodeOverride = null) {
   const rawName = (document.getElementById('lobbyNameInput')?.value || '').trim();
   const seatNum = seatCode.split('_')[1];
 
-  if (!rawName && !seatCodeOverride) {
+  if (!rawName) {
+    if (seatCodeOverride) {
+      const sel = document.getElementById('lobbySeatSelect');
+      if (sel && Array.from(sel.options).some(o => o.value === seatCodeOverride)) {
+        sel.value = seatCodeOverride;
+      }
+    }
     showToast('⚠️ 請先輸入你的真實姓名！');
     document.getElementById('lobbyNameInput')?.focus();
     return;
@@ -443,7 +474,8 @@ export function checkinPlayer(seatCodeOverride = null) {
     skillCooldownEnd: 0,
     emperorUsedCount: 0,
     imperialShieldUntil: 0,
-    lastDebuffTickAt: 0
+    lastDebuffTickAt: 0,
+    maskBonusHp: 3
   };
 
   appState.disguiseMode = true;
@@ -784,7 +816,7 @@ export function openRoleSkillModal() {
         <label class="field-label" for="skillTargetInput">目標背號（1 ～ ${maxNum}，留空＝對自己施展）</label>
         <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="留空即自療" />
       </div>
-      <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual">
+      <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual" data-allow-self="1">
         ⚡ 施展【${role.skillName}】
       </button>
     `);
@@ -820,6 +852,9 @@ export async function executeRoleSkill(presetTargetNum = null) {
     return;
   }
   const role = ROLES[p.roleId];
+  if (role?.id === 'ROLE_EMPEROR') {
+    return executeEmperorDecree('summon', presetTargetNum);
+  }
 
   const remain = skillRemainSec(p);
   // M8 補強（review-mid #4）：易容模式下前置彈窗也不能洩漏技名——
@@ -865,7 +900,7 @@ export async function executeRoleSkill(presetTargetNum = null) {
   // 附帶效果：也不會再有「對不存在的 seat 寫 patch」的殘影入口（M2 的根源）。
   // 範圍限制：targetType 為 target 的技能（含刺客／巡城尉／五毒等傷害技）；
   // ally_or_self 在沒填背號時 targetData 是自己（本機 player 一定存在），不會誤擋。
-  if (targetType !== 'self' && !(targetType === 'ally_or_self' && !hasTarget) && !isActiveTargetPlayer(targetData)) {
+  if (targetType !== 'self' && !(targetType === 'ally_or_self' && targetSc === p.seatCode) && !isActiveTargetPlayer(targetData)) {
     const reasonText = targetData?.waiting
       ? `#${targetNum} 號玩家仍在候陣營地等待發牌，尚未正式領牌進場`
       : `#${targetNum} 號玩家尚未報到或已不在線`;
@@ -878,6 +913,7 @@ export async function executeRoleSkill(presetTargetNum = null) {
 
   p.skillCooldownEnd = Date.now() + (role.cooldownSec || 120) * 1000;
   processActionDebuffTick();
+  if (appState.gameOver) return;
 
   const roleSkillResult = await resolveSkillEffect(role, targetNum, targetSc, targetRole, targetData);
   renderGameView();
@@ -948,7 +984,7 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
     applyRemoteSeatPatch(targetSc, {
       hp: Math.min(prevTarget.maxHp || 6, (prevTarget.hp || 0) + 2),
       debuffs: (prevTarget.debuffs || []).filter(d => d !== 'bleed' && d !== 'poison'),
-      remoteEventTs: Date.now(),
+      remoteEventTs: nextRemoteEventTs(),
       remoteEventMsg: '🩺 太醫施展【回春妙手】，你的體力 +2 ❤️ 並淨化了裂傷／中毒！'
     });
     pushLog(`🩺 太醫為 #${targetNum} 號施展【回春妙手】（+2 血）。`);
@@ -960,13 +996,11 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
   }
 
   if (role.id === 'ROLE_WARDEN') {
-    const prevDebuffs = appState.remotePlayers[targetSc]?.debuffs || [];
-    applyRemoteSeatPatch(targetSc, {
-      debuffs: Array.from(new Set([...prevDebuffs, 'confused'])),
-      remoteEventTs: Date.now(),
-      remoteEventMsg: '🛡️ 巡城尉施展【鐵鎖緝拿】，你被震懾並承受 1 點壓制傷害（心神不寧）！'
+    damageRemoteSeat(targetSc, 1, '鐵鎖緝拿', {
+      debuff: 'confused',
+      debuffLabel: '心神不寧',
+      attackerNum: p.seatNum
     });
-    damageRemoteSeat(targetSc, 1, '鐵鎖緝拿');
     pushLog(`🛡️ 巡城尉以【鐵鎖緝拿】壓制 #${targetNum} 號（-1 血・心神不寧）。`);
     return {
       title: '🛡️ 鐵鎖緝拿',
@@ -994,7 +1028,7 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
 
   if (role.id === 'ROLE_HIDDEN_WOLF') {
     p.hp = Math.min(p.maxHp, p.hp + 1);
-    damageRemoteSeat(targetSc, 3, '孤狼嗜血');
+    damageRemoteSeat(targetSc, 3, '孤狼嗜血', { attackerNum: p.seatNum });
     pushLog(`🐺【孤狼嗜血】猛襲 #${targetNum} 號並吸取 1 點體力。`);
     return {
       title: '🐺 孤狼嗜血',
@@ -1009,18 +1043,14 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
 
   if (role.id === 'ROLE_FANGSHI' || role.id === 'ROLE_POISON_LORD') {
     const debuff = role.id === 'ROLE_POISON_LORD' ? 'super_poison' : 'confused';
+    const debuffLabel = role.id === 'ROLE_POISON_LORD' ? '崑崙奇毒' : '心神不寧';
     const curseDmg = role.id === 'ROLE_POISON_LORD' ? 1 : 2;
-    // 詛咒同時扣血：只有寫進對方 shard，對方手機上的血量才會自己往下掉。
-    const prevDebuffs = appState.remotePlayers[targetSc]?.debuffs || [];
-    applyRemoteSeatPatch(targetSc, {
-      debuffs: Array.from(new Set([...prevDebuffs, debuff])),
-      remoteEventTs: Date.now(),
-      remoteEventMsg: role.id === 'ROLE_POISON_LORD'
-        ? '🦂 五毒教主對你施下【萬蠱蝕心】，你中了崑崙奇毒！'
-        : '🔮 方士對你施展【邪陣獻祭】，你陷入心神不寧並氣血受損！'
+    damageRemoteSeat(targetSc, curseDmg, role.skillName, {
+      debuff,
+      debuffLabel,
+      attackerNum: p.seatNum
     });
-    damageRemoteSeat(targetSc, curseDmg, role.skillName);
-    pushLog(`🔮【${role.skillName}】已對 #${targetNum} 號生效${role.id === 'ROLE_POISON_LORD' ? '（崑崙奇毒）' : '（心神不寧）'}。`);
+    pushLog(`🔮【${role.skillName}】已對 #${targetNum} 號生效（${debuffLabel}）。`);
     return {
       title: `🔮【${role.skillName}】`,
       body: `<p>咒力已附著於 <strong>#${targetNum} 號玩家</strong>：${role.id === 'ROLE_POISON_LORD' ? '身中【崑崙奇毒】，每次行動損血。' : '陷入【心神不寧】，行動受限。'}</p>`
@@ -1037,7 +1067,7 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
     const targetDef = Number(targetShard?.def) || 0;
     const baseDmg = Math.max(1, dmg - targetDef);
     const dealt = targetShard?.dragonMaskEquipped ? baseDmg * 2 : baseDmg;
-    damageRemoteSeat(targetSc, dmg, role.skillName);
+    damageRemoteSeat(targetSc, dmg, role.skillName, { attackerNum: p.seatNum });
     pushLog(`🗡️【${role.skillName}】對 #${targetNum} 號造成 ${dealt} 點致命傷害。`);
     return {
       title: `🗡️【${role.skillName}】`,
@@ -1062,11 +1092,16 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
   const p = appState.player;
   const target = appState.remotePlayers[targetSc];
 
-  if (target?.imperialShieldUntil && Date.now() < target.imperialShieldUntil) {
+  if (target?.roleId === 'ROLE_EMPEROR' && target?.imperialShieldUntil && Date.now() < target.imperialShieldUntil) {
+    applyRemoteSeatPatch(targetSc, {
+      imperialShieldUntil: 0,
+      remoteEventTs: nextRemoteEventTs(),
+      remoteEventMsg: `🛡️ 護體金鐘擋下了來自 #${p.seatNum} 號的【夜啼竊影】偷竊！`
+    });
     pushLog(`🐦‍⬛ 妙手空空失手：#${targetNum} 號護體金鐘震退了你的手。`);
     return {
       title: '🐦‍⬛ 妙手空空・失手',
-      body: `<p>#${targetNum} 號身上的護體金鐘將你震開，你的背號已被對方察覺。</p>`
+      body: `<p>#${targetNum} 號身上的護體金鐘將你震開，護鐘已消耗，你的背號已被對方察覺。</p>`
     };
   }
 
@@ -1085,7 +1120,7 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
         .filter(it => (it.qty || 1) > 0);
       applyRemoteSeatPatch(targetSc, {
         inventory: remain,
-        remoteEventTs: Date.now(),
+        remoteEventTs: nextRemoteEventTs(),
         remoteEventMsg: `🎒 你的【${picked.name}】被夜鶯偷走了！`
       });
       pushLog(`🐦‍⬛ 妙手空空竊得【${picked.name}】！`);
@@ -1121,7 +1156,7 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
   if (target) {
     applyRemoteSeatPatch(targetSc, {
       gold: Math.max(0, (target.gold || 0) - goldGain),
-      remoteEventTs: Date.now(),
+      remoteEventTs: nextRemoteEventTs(),
       remoteEventMsg: `🐦‍⬛ 你遭【夜啼竊影】竊走 ${goldGain} G 銀兩！`
     });
   }
@@ -1178,6 +1213,10 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   // shield 分支在下方不受影響（扣減緊接其後，此時已通過全部檢查）。
   if (mode !== 'shield') {
     targetSc = `PLAYER_${targetNum}`;
+    if (targetSc === p.seatCode) {
+      openModal('🚫 無效目標', '<p>【虎符徵召】不可對自己施展，請指定其他忠臣背號（或改用天威震懾護體）。</p>');
+      return;
+    }
     targetData = appState.remotePlayers[targetSc];
     if (!isActiveTargetPlayer(targetData)) {
       const waitMsg = targetData?.waiting
@@ -1192,6 +1231,7 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   p.emperorUsedCount = (p.emperorUsedCount || 0) + 1;
   p.skillCooldownEnd = Date.now() + 180 * 1000;
   processActionDebuffTick();
+  if (appState.gameOver) return;
 
   if (mode === 'shield') {
     p.imperialShieldUntil = Date.now() + 180 * 1000;
@@ -1214,7 +1254,7 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
     applyRemoteSeatPatch(targetSc, {
       hp: targetData.maxHp ? Math.min(targetData.maxHp, (targetData.hp || 0) + 2) : targetData.hp,
       debuffs: [],
-      remoteEventTs: Date.now(),
+      remoteEventTs: nextRemoteEventTs(),
       remoteEventMsg: '👑 奉天承運！天子頒布【虎符徵召】，你的體力恢復 +2 ❤️ 並淨化所有異常狀態！'
     });
     pushLog(`👑【虎符徵召】#${targetNum} 號忠臣歸位，雙方各回 2 血並淨化異常。`);
@@ -1234,7 +1274,7 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   p.emperorUsedCount = Math.max(0, (p.emperorUsedCount || 0) - 1);
   p.skillCooldownEnd = 0;
   applyRemoteSeatPatch(targetSc, {
-    remoteEventTs: Date.now(),
+    remoteEventTs: nextRemoteEventTs(),
     remoteEventMsg: '👁️ 密報：你隱約感應到了當今【天子】的試探目光……'
   });
   pushLog(`👑【虎符徵召】#${targetNum} 號未應詔——逆黨身分已暴露，但未取得實際證據。`);
@@ -1297,10 +1337,12 @@ export async function triggerSiteTrapIfArmed(siteCode, siteTitle) {
   pushRoomMetaToSync();
   const dmg = await applyDamage(trap.damage || 2, `${siteTitle}・千機陷阱`);
   pushLog(`⚙️ 觸發【${siteTitle}】的機關陷阱，受到 ${dmg} 點傷害！`);
-  openModal('💥 觸發千機陷阱', `
-    <p>你踏入 <strong>${siteTitle}</strong> 時觸發了預埋的機關！</p>
-    <p style="color:#fca5a5; font-weight:700;">承受 ${dmg} 點傷害（陷阱基礎 2 點，防禦可減免）。</p>
-  `);
+  if (!appState.gameOver) {
+    openModal('💥 觸發千機陷阱', `
+      <p>你踏入 <strong>${siteTitle}</strong> 時觸發了預埋的機關！</p>
+      <p style="color:#fca5a5; font-weight:700;">承受 ${dmg} 點傷害（陷阱基礎 2 點，防禦可減免）。</p>
+    `);
+  }
   return true;
 }
 
@@ -1317,6 +1359,7 @@ export function openBeastHuntModal() {
   if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p) return;
+  const disguised = appState.disguiseMode;
   const stats = getCombatStats(p);
   const power = stats.atk + stats.def;
   const cooldownMs = HUNT_COOLDOWN_SEC * 1000;
@@ -1328,17 +1371,20 @@ export function openBeastHuntModal() {
     const b = BEAST_TIERS[key];
     const winPct = Math.round(computeBeastWinRate(power, b.recPower) * 100);
     const riskColor = winPct >= 65 ? '#86efac' : (winPct >= 40 ? '#fde047' : '#fca5a5');
+    const winRateHtml = disguised
+      ? '預估勝率：<strong style="color:var(--text-muted);">🙈 易容隱藏</strong>'
+      : `預估勝率：<strong style="color:${riskColor};">${winPct}%</strong>`;
     return `
       <div class="item-row">
         <div>
           <div style="font-weight:700; color:var(--gold-light);">${b.icon} ${b.name}</div>
           <div style="font-size:0.74rem; color:var(--text-muted);">${b.desc}</div>
           <div style="font-size:0.72rem; margin-top:3px;">
-            預估勝率：<strong style="color:${riskColor};">${winPct}%</strong>（推薦戰力 ${b.recPower}）・賞銀 ${b.rewardGold} G
+            ${winRateHtml}（推薦戰力 ${b.recPower}）・賞銀 ${b.rewardGold} G
             ${b.dropRelic ? '・掉【崑崙古玉】' : ''}${b.dropVenom ? '・掉毒蟲' : ''}${b.dropHerb ? '・掉靈草' : ''}
           </div>
         </div>
-        <button type="button" class="btn ${winPct >= 50 ? 'btn-evil' : 'btn-dark'} btn-sm"
+        <button type="button" class="btn ${(disguised || winPct >= 50) ? 'btn-evil' : 'btn-dark'} btn-sm"
                 data-action="hunt-beast" data-tier="${key}" ${canHunt ? '' : 'disabled'}>
           ${canHunt ? '討伐' : `冷卻 ${remainSec}s`}
         </button>
@@ -1346,12 +1392,16 @@ export function openBeastHuntModal() {
     `;
   }).join('');
 
+  const powerBoxHtml = disguised
+    ? '你的戰力：<strong style="color:var(--text-muted);">🙈 防窺易容中（點擊主畫面「顯露真身」檢視真實戰力與勝率）</strong>'
+    : `你的戰力：<strong style="color:var(--gold-light);">${stats.atk} 攻 ＋ ${stats.def} 防 ＝ ${power}</strong>`;
+
   openModal(`🐉 荒野討伐崑崙異獸（冷卻 ${HUNT_COOLDOWN_SEC}s）`, `
     <p style="font-size:0.84rem; color:var(--text-muted);">
       討伐需消耗一次行動（冷卻 ${HUNT_COOLDOWN_SEC} 秒）。採動態勝率結算，苦戰勝出仍可能遭餘波擦傷；<strong>敗北將遭異獸狂暴反噬</strong>${appState.bloodMoon ? '（🌕 血月期間敗北額外 +2 傷）' : ''}。
     </p>
     <div style="background:var(--bg-input); padding:10px; border-radius:8px; margin:10px 0; font-size:0.84rem;">
-      你的戰力：<strong style="color:var(--gold-light);">${stats.atk} 攻 ＋ ${stats.def} 防 ＝ ${power}</strong>
+      ${powerBoxHtml}
     </div>
     ${rows}
   `);
@@ -1375,6 +1425,7 @@ export async function huntBeast(tierKey) {
   }
   appState.lastBeastTime = Date.now();
   processActionDebuffTick();
+  if (appState.gameOver) return;
 
   const stats = getCombatStats(p);
   const power = stats.atk + stats.def;
@@ -1410,11 +1461,14 @@ export async function huntBeast(tierKey) {
     pushLog(`🐉 討伐【${beast.name}】成功，獲得 ${goldGain} G${drops.length ? ' 與 ' + drops.join('、') : ''}。`);
     renderGameView();
     schedulePlayerStateSync(true);
-    openModal(`🏆 討伐大捷・${beast.name}`, `
-      <p>你成功斬殺了 <strong>${beast.name}</strong>（勝率 ${Math.round(winRate * 100)}%）。</p>
-      <p style="color:var(--gold-light); font-weight:700;">賞銀 +${goldGain} G${drops.length ? '　掉落：' + drops.join('、') : ''}</p>
-      ${grazeNote}
-    `);
+    if (!appState.gameOver) {
+      const rateText = appState.disguiseMode ? '' : `（勝率 ${Math.round(winRate * 100)}%）`;
+      openModal(`🏆 討伐大捷・${beast.name}`, `
+        <p>你成功斬殺了 <strong>${beast.name}</strong>${rateText}。</p>
+        <p style="color:var(--gold-light); font-weight:700;">賞銀 +${goldGain} G${drops.length ? '　掉落：' + drops.join('、') : ''}</p>
+        ${grazeNote}
+      `);
+    }
     return;
   }
 
@@ -1424,11 +1478,14 @@ export async function huntBeast(tierKey) {
   const bloodMoonBonus = appState.bloodMoon ? 2 : 0;
   const dmg = await applyDamage(beast.failDamage + bloodMoonBonus, `${beast.name}狂暴猛襲${bloodMoonBonus ? '（血月狂暴）' : ''}`);
   pushLog(`🐉 討伐【${beast.name}】失利，負傷撤退扣除 ${dmg} 點！${bloodMoonBonus ? '（🌕 血月加成 +2）' : ''}`);
-  openModal(`💥 討伐失利・${beast.name}`, `
-    <p>不敵 <strong>${beast.name}</strong> 的狂暴猛襲（勝率 ${Math.round(winRate * 100)}%）。</p>
-    <p style="color:#fca5a5; font-weight:700;">負傷撤退，體力扣除 ${dmg} 點（進入 ${HUNT_COOLDOWN_SEC} 秒冷卻）。</p>
-    <p style="font-size:0.8rem; color:var(--text-muted);">建議先到行商添購神兵寶甲提升戰力。</p>
-  `);
+  if (!appState.gameOver) {
+    const rateText = appState.disguiseMode ? '' : `（勝率 ${Math.round(winRate * 100)}%）`;
+    openModal(`💥 討伐失利・${beast.name}`, `
+      <p>不敵 <strong>${beast.name}</strong> 的狂暴猛襲${rateText}。</p>
+      <p style="color:#fca5a5; font-weight:700;">負傷撤退，體力扣除 ${dmg} 點（進入 ${HUNT_COOLDOWN_SEC} 秒冷卻）。</p>
+      <p style="font-size:0.8rem; color:var(--text-muted);">建議先到行商添購神兵寶甲提升戰力。</p>
+    `);
+  }
 }
 
 // ── 主畫面渲染 ─────────────────────────────────────────────────
@@ -1522,14 +1579,45 @@ export function renderGameView() {
 
   const logHtml = disguised
     ? '<div class="log-entry" style="color:var(--text-muted);">🙈 防窺易容已啟動，戰報明細已隱藏（點擊「顯露真身」檢視完整紀錄）</div>'
-    : appState.logs.map(line => `<div class="log-entry">${line}</div>`).join('');
+    : appState.logs.map(line => `<div class="log-entry">${escapeHtml(line)}</div>`).join('');
   document.getElementById('eventLogList').innerHTML = logHtml;
+}
+
+let skillCooldownTickerId = null;
+
+function stopSkillCooldownTicker() {
+  if (skillCooldownTickerId) {
+    clearInterval(skillCooldownTickerId);
+    skillCooldownTickerId = null;
+  }
+}
+
+function ensureSkillCooldownTicker() {
+  if (skillCooldownTickerId) return;
+  skillCooldownTickerId = setInterval(() => {
+    const p = appState.player;
+    const el = document.querySelector('#roleSkillPanel [data-skill-cd]');
+    if (!p || !el || appState.activeView !== 'gameView' || appState.disguiseMode) {
+      stopSkillCooldownTicker();
+      return;
+    }
+    const remain = skillRemainSec(p);
+    if (remain > 0) {
+      el.textContent = `冷卻中 ${remain}s`;
+      el.style.color = '#fca5a5';
+    } else {
+      el.textContent = '可施展';
+      el.style.color = '#86efac';
+      stopSkillCooldownTicker();
+    }
+  }, 1000);
 }
 
 function renderSkillPanel(p, role, disguised) {
   const panel = document.getElementById('roleSkillPanel');
   if (!panel) return;
   if (disguised) {
+    stopSkillCooldownTicker();
     panel.innerHTML = `
       <div style="font-size:0.84rem; color:var(--text-main);">
         <strong style="color:var(--gold-light);">【鄉勇巡哨】</strong>：防窺狀態下隱藏專屬技能詳情，點擊「顯露真身」查看。
@@ -1540,8 +1628,8 @@ function renderSkillPanel(p, role, disguised) {
 
   const remain = skillRemainSec(p);
   const cdTag = remain > 0
-    ? `<span style="color:#fca5a5; font-weight:700;">冷卻中 ${remain}s</span>`
-    : '<span style="color:#86efac; font-weight:700;">可施展</span>';
+    ? `<span data-skill-cd style="color:#fca5a5; font-weight:700;">冷卻中 ${remain}s</span>`
+    : '<span data-skill-cd style="color:#86efac; font-weight:700;">可施展</span>';
   const usesTag = (p.roleId === 'ROLE_EMPEROR')
     ? `　剩餘詔令：${2 - (p.emperorUsedCount || 0)} / 2`
     : '';
@@ -1557,6 +1645,8 @@ function renderSkillPanel(p, role, disguised) {
       ⚡ 施展【${role.skillName}】
     </button>
   `;
+  if (remain > 0) ensureSkillCooldownTicker();
+  else stopSkillCooldownTicker();
 }
 
 function renderEquipment(p, disguised = false) {
@@ -1691,8 +1781,8 @@ export function addInventoryItem(itemObj) {
   // 直接塞進行囊會出現名稱／描述空白的道具。這裡統一從 data.js 的 SHOP_CATALOG
   // 按 id 補齊 name/desc/category/price 等欄位——一處修復覆蓋所有「來自 shard 的輕量物品」
   // 路徑，不必逐個改動取得物品的來源函式。
-  const catalogDef = SHOP_CATALOG.find(i => i.id === itemObj.id);
-  if (catalogDef && (!itemObj.name || !itemObj.desc)) {
+  const catalogDef = lookupItemDef(itemObj.id);
+  if (catalogDef) {
     itemObj = { ...catalogDef, ...itemObj, name: itemObj.name || catalogDef.name, desc: itemObj.desc || catalogDef.desc };
   }
   const found = p.inventory.find(i => i.id === itemObj.id);
@@ -1724,6 +1814,7 @@ export async function handleExploreSite() {
 
   appState.lastExploreTime = now;
   processActionDebuffTick();
+  if (appState.gameOver) return;
 
   const r = Math.random();
   if (r < 0.36) {
@@ -1750,7 +1841,9 @@ export async function handleExploreSite() {
   } else {
     const dmg = await applyDamage(2, '崑崙守護異獸');
     pushLog(`遭遇崑崙守護異獸襲擊，體力 -${dmg}！`);
-    openModal('🐉 遭遇異獸襲擊', `<p>守護異獸撲擊而來，你受到 <strong>${dmg} 點</strong> 傷害（防禦已減免）。</p>`);
+    if (!appState.gameOver) {
+      openModal('🐉 遭遇異獸襲擊', `<p>守護異獸撲擊而來，你受到 <strong>${dmg} 點</strong> 傷害（防禦已減免）。</p>`);
+    }
   }
   renderGameView();
   schedulePlayerStateSync(true);
@@ -1773,6 +1866,7 @@ export async function handleHerbValleySite() {
   }
   appState.lastExploreTime = now;
   processActionDebuffTick();
+  if (appState.gameOver) return;
 
   const isFarmer = hasTalent(p, 'TALENT_FARMER');
   const herbQty = isFarmer ? 2 : 1;
@@ -1897,11 +1991,6 @@ export function openSteleLockedInfoModal(idx) {
 export function openPuzzleChallengeModal(idx) {
   const pz = FOUR_SYMBOL_PUZZLES[idx];
   if (!pz) return;
-  if (!appState.stelesUnlocked || !appState.stelesUnlocked[idx]) {
-    openSteleLockedInfoModal(idx);
-    return;
-  }
-
   const hintFound = !!(appState.steleHintsFound && appState.steleHintsFound[idx]);
   const hintBlockHtml = hintFound
     ? `<div style="background:rgba(212,175,55,0.1); padding:10px; border-radius:8px; border:1px solid var(--border-gold-strong); font-size:0.8rem; color:var(--gold-light); margin-bottom:10px;">${pz.hint}</div>`
@@ -1913,6 +2002,11 @@ export function openPuzzleChallengeModal(idx) {
       ${hintBlockHtml}
       <p style="color:#86efac; font-weight:800;">✅ 碑文金光流轉，你已成功拓印秘數：【<span style="font-size:1.15rem;">${pz.digit}</span>】。</p>
     `);
+    return;
+  }
+
+  if (!appState.stelesUnlocked || !appState.stelesUnlocked[idx]) {
+    openSteleLockedInfoModal(idx);
     return;
   }
 
@@ -1957,6 +2051,7 @@ export async function verifyPuzzleAnswer(idx, choiceKey = null) {
   if (pz.answers.includes(ans)) {
     appState.puzzlesSolved[idx] = true;
     pushLog(`成功破解【${pz.name}】，拓印秘數「${pz.digit}」！`);
+    try { pushRoomMetaToSync(); } catch (_) {}
     renderGameView();
     openModal('✅ 拓印成功！', `<p>碑文金光大盛，你已成功拓印 <strong>${pz.name}</strong> 秘數：【<strong>${pz.digit}</strong>】！</p>`);
     return;
@@ -1966,10 +2061,12 @@ export async function verifyPuzzleAnswer(idx, choiceKey = null) {
   pushLog(`破解【${pz.name}】答錯，受陣法反噬扣 ${dmg} 點體力！`);
   renderGameView();
   schedulePlayerStateSync(true);
-  openModal(`❌ 碑靈反噬（體力 -${dmg}）`, `
-    <p>答案錯誤，殘碑震出護陣罡氣，扣除了 <strong>${dmg} 點</strong> 體力！</p>
-    <p style="color:var(--gold-light); font-size:0.84rem; background:var(--bg-input); padding:10px; border-radius:8px;">${pz.hint}</p>
-  `);
+  if (!appState.gameOver) {
+    openModal(`❌ 碑靈反噬（體力 -${dmg}）`, `
+      <p>答案錯誤，殘碑震出護陣罡氣，扣除了 <strong>${dmg} 點</strong> 體力！</p>
+      <p style="color:var(--gold-light); font-size:0.84rem; background:var(--bg-input); padding:10px; border-radius:8px;">${pz.hint}</p>
+    `);
+  }
 }
 
 export function openAltarBreakModal() {
@@ -2149,14 +2246,21 @@ export function onDragonMaskEquipped(playerObj = appState.player) {
     playerObj.maskHpBonusApplied = true;
     playerObj.maxHp = (playerObj.maxHp || 6) + 3;
     if (playerObj.hp > 0) {
-      playerObj.hp = Math.min(playerObj.maxHp, playerObj.hp + 3);
+      const addHp = typeof playerObj.maskBonusHp === 'number' ? playerObj.maskBonusHp : 3;
+      playerObj.hp = Math.min(playerObj.maxHp, playerObj.hp + addHp);
+      playerObj.maskBonusHp = 0;
     }
     pushLog('🐲 戴上龍影假面：血量上限 +3（承傷 ×2、觀星顯示疑似龍氣）。');
   } else if (!masked && playerObj.maskHpBonusApplied) {
     playerObj.maskHpBonusApplied = false;
     playerObj.maxHp = Math.max(1, (playerObj.maxHp || 6) - 3);
     if (playerObj.hp > 0) {
-      playerObj.hp = Math.max(1, Math.min(playerObj.maxHp, playerObj.hp - 3));
+      const prevHp = playerObj.hp;
+      const nextHp = Math.max(1, Math.min(playerObj.maxHp, prevHp - 3));
+      playerObj.maskBonusHp = Math.max(0, prevHp - nextHp);
+      playerObj.hp = nextHp;
+    } else {
+      playerObj.maskBonusHp = 0;
     }
     pushLog('🐲 卸下龍影假面：血量上限恢復。');
   }
@@ -2215,9 +2319,10 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
     ? giftableItems.map(i => `<option value="${i.id}">${i.name}（持有 ${i.qty}）</option>`).join('')
     : '<option value="">行囊無可贈與道具</option>';
 
-  openModal(`🪪 面對面互動：#${targetNum} 號（${targetName}）`, `
+  const safeTargetName = escapeHtml(targetName);
+  openModal(`🪪 面對面互動：#${targetNum} 號（${safeTargetName}）`, `
     <div style="background:var(--bg-input); padding:10px 12px; border-radius:10px; border:1px solid var(--border-gold); margin-bottom:12px;">
-      <div style="font-weight:800; color:var(--gold-light);">#${targetNum} 號 ・ ${targetName}</div>
+      <div style="font-weight:800; color:var(--gold-light);">#${targetNum} 號 ・ ${safeTargetName}</div>
       <div style="font-size:0.78rem; color:#d1d5db; margin-top:2px;">狀態：${targetHpStr}</div>
     </div>
 
@@ -2231,11 +2336,11 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
       <div style="font-weight:800; font-size:0.86rem; color:var(--gold-light); margin-bottom:6px;">🎁 二、面對面贈送銀兩或道具</div>
       <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; margin-bottom:8px;">
         <input type="number" id="giftGoldAmountInput" min="1" max="${p.gold}" value="${Math.min(20, p.gold)}" placeholder="輸入贈送銀兩數..." />
-        <button type="button" class="btn btn-dark btn-sm" ${p.gold <= 0 || !targetActive ? 'disabled' : ''} data-action="gift-gold-target" data-target="${targetCode}">💰 贈送銀兩</button>
+        <button type="button" class="btn btn-dark btn-sm" ${p.hp <= 0 || p.gold <= 0 || !targetActive ? 'disabled' : ''} data-action="gift-gold-target" data-target="${targetCode}">💰 贈送銀兩</button>
       </div>
       <div style="display:grid; grid-template-columns: 1fr auto; gap:8px;">
         <select id="giftItemSelect">${itemOpts}</select>
-        <button type="button" class="btn btn-good btn-sm" ${giftableItems.length === 0 || !targetActive ? 'disabled' : ''} data-action="gift-item-target" data-target="${targetCode}">🎒 贈送 1 件</button>
+        <button type="button" class="btn btn-good btn-sm" ${p.hp <= 0 || giftableItems.length === 0 || !targetActive ? 'disabled' : ''} data-action="gift-item-target" data-target="${targetCode}">🎒 贈送 1 件</button>
       </div>
     </div>
   `);

@@ -36,3 +36,12 @@ export function closeModal() {
   stopCameraScanner();
   document.getElementById('modalBackdrop').classList.add('is-hidden');
 }
+
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/\x27/g, '&#39;');
+}

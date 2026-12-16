@@ -2,10 +2,10 @@ import { HANDLED_ACTIONS } from './actions.js';
 import { appState } from './state.js';
 import { ROLES, SITE_STATIONS, HINT_QR_LIST, ROLE_ORDER, MILITIA_TALENTS,
          DRAGON_MASK_ITEM, MIN_PLAYERS, MAX_PLAYERS } from './data.js';
-import { showToast, openModal, closeModal, switchExclusiveView } from './ui.js';
+import { showToast, openModal, closeModal, switchExclusiveView, escapeHtml } from './ui.js';
 import { renderQrSvg } from './qr.js';
 import { computeRoleStats, renderGameView, pushLog } from './game.js';
-import { schedulePlayerStateSync } from './sync.js';
+import { schedulePlayerStateSync, applyRoomDocData } from './sync.js';
 
 // 主持人總控台（角色配置／玩家監控／單人測試／列印自檢）與列印視圖。
 
@@ -79,7 +79,7 @@ export function openAdminConsoleModal(tabOverride = null) {
     bodySection = `
       <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px; font-size:0.82rem;">
         <div style="display:flex; justify-content:space-between; font-weight:800;">
-          <span>房間局號：<code style="color:var(--gold-light);">${appState.roomId}</code></span>
+          <span>房間局號：<code style="color:var(--gold-light);">${escapeHtml(appState.roomId)}</code></span>
           <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">總人數：${stats.total} / ${MAX_PLAYERS} 人</span>
         </div>
         <div style="margin-top:4px; display:flex; gap:12px;">
@@ -95,16 +95,16 @@ export function openAdminConsoleModal(tabOverride = null) {
         <button type="button" class="btn btn-evil btn-xs" data-action="apply-role-preset" data-preset="0">全部歸零</button>
       </div>
 
-      <div style="display:flex; gap:6px; align-items:center; margin-bottom:10px; padding:8px; border:1px dashed var(--border-gold); border-radius:8px;">
+      <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px; padding:8px; border:1px dashed var(--border-gold); border-radius:8px;">
         <span style="font-size:0.8rem; color:var(--gold-light); font-weight:700; white-space:nowrap;">🎯 自訂人數</span>
         <input type="number" id="customPlayerCountInput" min="${MIN_PLAYERS}" max="${MAX_PLAYERS}"
                placeholder="${MIN_PLAYERS}~${MAX_PLAYERS}"
                style="width:74px; padding:6px 8px; text-align:center; font-weight:800;" />
         <button type="button" class="btn btn-gold btn-xs" data-action="apply-custom-count" style="white-space:nowrap;">套用</button>
-        <span style="font-size:0.72rem; color:var(--text-muted);">任意人數（${MIN_PLAYERS}～${MAX_PLAYERS}），自動把民兵增減到指定總數</span>
+        <span style="flex:1 1 100%; font-size:0.72rem; color:var(--text-muted);">任意人數（${MIN_PLAYERS}～${MAX_PLAYERS}），自動把民兵增減到指定總數</span>
       </div>
 
-      <div style="max-height:220px; overflow-y:auto; padding-right:2px; margin-bottom:10px;">
+      <div class="admin-scroll-list" style="margin-bottom:10px;">
         ${stepperRows}
       </div>
 
@@ -112,10 +112,12 @@ export function openAdminConsoleModal(tabOverride = null) {
         <div style="font-size:0.78rem; font-weight:700; color:var(--gold-light); margin-bottom:6px;">📌 預先指定固定背號（選填，未指定者隨機分配）</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <select id="fixedSeatSelect" style="width:92px; padding:5px 8px; font-size:0.8rem;">
-            ${Array.from({ length: appState.totalPlayers || 20 }, (_, i) => {
-              const sc = `PLAYER_${String(i + 1).padStart(2, '0')}`;
-              return `<option value="${sc}">#${String(i + 1).padStart(2, '0')}</option>`;
-            }).join('')}
+            ${(appState.totalPlayers || 0) > 0
+              ? Array.from({ length: appState.totalPlayers }, (_, i) => {
+                  const sc = `PLAYER_${String(i + 1).padStart(2, '0')}`;
+                  return `<option value="${sc}">#${String(i + 1).padStart(2, '0')}</option>`;
+                }).join('')
+              : '<option value="">（尚未配置人數）</option>'}
           </select>
           <select id="fixedRoleSelect" style="flex:1; min-width:120px; padding:5px 8px; font-size:0.8rem;">
             ${ROLE_ORDER.map(id => `<option value="${id}">${ROLES[id].icon} ${ROLES[id].name}</option>`).join('')}
@@ -135,14 +137,16 @@ export function openAdminConsoleModal(tabOverride = null) {
       </button>
 
       <details style="margin-top:10px;">
-        <summary style="font-size:0.82rem; font-weight:700; color:var(--gold-light); cursor:pointer;">📋 檢視當前背號底牌分配表（#01～#${String(appState.totalPlayers).padStart(2, '0')}）</summary>
+        <summary style="font-size:0.82rem; font-weight:700; color:var(--gold-light); cursor:pointer;">📋 檢視當前背號底牌分配表${(appState.totalPlayers || 0) > 0 ? `（#01～#${String(appState.totalPlayers).padStart(2, '0')}）` : '（尚未配置人數）'}</summary>
         <div style="margin-top:6px; max-height:140px; overflow-y:auto; display:grid; grid-template-columns:1fr 1fr; gap:4px; background:var(--bg-input); padding:8px; border-radius:8px;">
           ${bindingPreview}
         </div>
       </details>
     `;
   } else if (activeTab === 'monitor') {
-    const maxSeats = Math.max(1, Math.min(40, appState.totalPlayers || 40));
+    const maxSeats = typeof appState.totalPlayers === 'number'
+      ? Math.max(0, Math.min(MAX_PLAYERS, appState.totalPlayers))
+      : MAX_PLAYERS;
     const filter = appState.monitorFilter || 'all';
     const cards = [];
     let checkedInCount = 0;
@@ -179,7 +183,7 @@ export function openAdminConsoleModal(tabOverride = null) {
           <div class="monitor-card ${isDead ? 'dead' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <div>
-                <strong style="color:var(--gold-light);">#${num} ${rp.name}</strong>
+                <strong style="color:var(--gold-light);">#${num} ${escapeHtml(rp.name)}</strong>
                 <span style="margin-left:6px; font-size:0.75rem; color:${actualRole.faction === 'good' ? '#86efac' : '#fca5a5'};">
                   ${actualRole.icon} ${actualRole.name}
                 </span>
@@ -220,7 +224,7 @@ export function openAdminConsoleModal(tabOverride = null) {
         <button type="button" class="btn ${filter === 'dead' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="dead">重傷陣亡</button>
         <button type="button" class="btn ${filter === 'debuff' ? 'btn-gold' : 'btn-dark'} btn-xs" data-action="set-monitor-filter" data-filter="debuff">中毒異常</button>
       </div>
-      <div style="max-height:310px; overflow-y:auto;">
+      <div class="admin-scroll-list">
         ${cards.length > 0 ? cards.join('') : '<div style="text-align:center; color:var(--text-muted); padding:20px 0;">目前無符合篩選條件的玩家</div>'}
       </div>
     `;
@@ -244,8 +248,8 @@ export function openAdminConsoleModal(tabOverride = null) {
       <div style="background:var(--bg-input); border:1px solid rgba(212,175,55,0.25); border-radius:10px; padding:12px;">
         <label class="field-label" for="adminAnnouncementInput">📢 發送全場天機公告</label>
         <div style="display:flex; gap:8px;">
-          <input type="text" id="adminAnnouncementInput" value="${appState.announcement || ''}" placeholder="輸入公告內容（留空可清除）" />
-          <button type="button" class="btn btn-gold btn-sm" data-action="broadcast-announcement">發送</button>
+          <input type="text" id="adminAnnouncementInput" value="${escapeHtml(appState.announcement || '')}" placeholder="輸入公告內容（留空可清除）" style="flex:1; min-width:0;" />
+          <button type="button" class="btn btn-gold btn-sm" data-action="broadcast-announcement" style="white-space:nowrap; flex-shrink:0;">發送</button>
         </div>
       </div>
     `;
@@ -274,11 +278,11 @@ export function openAdminConsoleModal(tabOverride = null) {
 
       <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px;">
         <div style="font-weight:800; font-size:0.84rem; color:var(--gold-light); margin-bottom:6px;">🔍 標準 QR 碼預覽與一鍵模擬掃描驗證</div>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-          <select id="adminQrPreviewSelect" style="padding:7px 10px; font-size:0.82rem;">
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <select id="adminQrPreviewSelect" style="flex:1; min-width:140px; padding:7px 10px; font-size:0.82rem;">
             ${previewOptions}
           </select>
-          <button type="button" class="btn btn-gold btn-sm" data-action="verify-qr-roundtrip" style="white-space:nowrap;">🧪 一鍵模擬掃描驗證</button>
+          <button type="button" class="btn btn-gold btn-sm" data-action="verify-qr-roundtrip" style="white-space:nowrap; flex-shrink:0;">🧪 一鍵模擬掃描驗證</button>
         </div>
         <div id="adminQrPreviewBox" style="text-align:center; background:#ffffff; color:#0f172a; padding:10px; border-radius:8px;">
           ${renderQrSvg('SITE_ALTAR', 148)}
@@ -395,6 +399,7 @@ export function launchSoloTestFromAdmin() {
     skillCooldownEnd: 0,
     emperorUsedCount: 0,
     imperialShieldUntil: 0,
+    maskBonusHp: 3,
     equipment: {
       weapon: { id: 'xuantie_blade', name: '中階・玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 42, desc: '【中階武器】攻擊力 +2' },
       armor: { id: 'gold_mail', name: '中階・金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 45, desc: '【中階防具】防禦力 +2' },
@@ -403,6 +408,20 @@ export function launchSoloTestFromAdmin() {
     },
     inventory: soloInv
   };
+
+  const wasGameOver = !!appState.gameOver;
+  appState.gameOver = null;
+  appState.altarBroken = false;
+  if (appState.roomMeta) {
+    appState.roomMeta.gameOver = null;
+    appState.roomMeta.altarBroken = false;
+  }
+  if (wasGameOver) {
+    appState.announcement = '';
+    applyRoomDocData({ announcement: '' });
+  }
+  const pill = document.getElementById('phasePill');
+  if (pill) pill.textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
 
   appState.isSoloTestActive = true;
   appState.scannedTargetNum = null;

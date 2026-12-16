@@ -278,13 +278,29 @@ export const LEGACY_SITE_CODES = [
   'KUNLUN_ALTAR'
 ];
 
-export const VALID_QR_TOKENS = [
+export const VALID_QR_TOKENS = Array.from(new Set([
   ...SITE_STATIONS.map(s => s.code),
   ...HINT_QR_LIST.map(h => h.code),
   ...LEGACY_SITE_CODES,
   ...ROLE_ORDER,
   ...Array.from({ length: 40 }, (_, i) => `PLAYER_${String(i + 1).padStart(2, '0')}`)
-];
+]));
+
+const EXTRA_ITEM_DEFS = {
+  herb: { id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, desc: '煉藥材料（行商固定回收 12G）。' },
+  venom: { id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, desc: '煉毒／解毒材料（行商固定回收 16G）。' },
+  altar_core: { id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, untradeable: true, desc: '破除八門長生陣不可或缺的核心法器！' },
+  relic_jade: { id: 'relic_jade', name: '🟢 崑崙古玉', category: 'trinket', atk: 0, def: 1, price: 90, desc: '【隨身道具】上古玉髓，防禦力 +1。可與陣眼核心互相替代作為破陣線索。' },
+  poison_vial: { id: 'poison_vial', name: '☠️ 五毒散', category: 'consumable', price: 24, desc: '劇毒藥粉，可對目標施毒（每次行動 -1 血）。' },
+  super_poison_pill: { id: 'super_poison_pill', name: '🕷️ 劇毒蠱丸', category: 'consumable', price: 36, desc: '劇毒蠱丸，可對目標種下【崑崙奇毒】（每次行動 -2 血）。' },
+  antidote: { id: 'antidote', name: '清心解毒丸', category: 'consumable', price: 20, desc: '【丹藥】解除【普通中毒】狀態。' }
+};
+
+export function lookupItemDef(id) {
+  if (!id) return null;
+  if (id === DRAGON_MASK_ITEM.id) return DRAGON_MASK_ITEM;
+  return SHOP_CATALOG.find(i => i.id === id) || EXTRA_ITEM_DEFS[id] || null;
+}
 
 /** 人數預設配置。key 是「總人數」，值直接是 roleCounts。 */
 export const ROLE_PRESETS = {

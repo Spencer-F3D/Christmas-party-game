@@ -1,6 +1,6 @@
 import { appState } from './state.js';
-import { ROLES } from './data.js';
-import { showToast, switchExclusiveView } from './ui.js';
+import { ROLES, lookupItemDef } from './data.js';
+import { showToast, switchExclusiveView, escapeHtml } from './ui.js';
 import { renderGameView, pushLog, populateSeatDropdown,
          applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp,
          getCombatStats, declareVictory, resetRoundState } from './game.js';
@@ -58,6 +58,29 @@ const CLIENT_ID = `kl_${Math.random().toString(36).slice(2, 10)}_${Date.now().to
 // 因此就算兩支手機同時發牌，最後也會收斂到同一份。
 let bestDealStamp = 0;
 
+let lastIssuedEventTs = 0;
+const handledRemoteEventIds = new Set();
+
+export function nextRemoteEventTs() {
+  const now = Date.now();
+  lastIssuedEventTs = now > lastIssuedEventTs ? now : lastIssuedEventTs + 1;
+  return lastIssuedEventTs;
+}
+
+function recordHandledEventId(ts) {
+  handledRemoteEventIds.add(ts);
+  if (handledRemoteEventIds.size > 100) {
+    const oldest = handledRemoteEventIds.values().next().value;
+    handledRemoteEventIds.delete(oldest);
+  }
+  appState.lastHandledRemoteEventTs = ts;
+}
+
+export function sanitizeRoomCode(raw) {
+  const cleaned = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  return cleaned || 'KL2026';
+}
+
 export function getAppId() {
   return 'mqtt';
 }
@@ -97,7 +120,7 @@ export function settleRoomProbe(exists) {
 }
 
 export function getRoomTopics(roomCode = currentRoom) {
-  const r = String(roomCode || '').toUpperCase();
+  const r = sanitizeRoomCode(roomCode);
   return {
     room: `${TOPIC_ROOT}/${r}/room`,
     // 握手用的請求頻道。不帶 retain、也不依賴 retain：後進場者發一則請求，
@@ -319,6 +342,14 @@ function initLocalChannel() {
       updateRoomStatusBanner();
       populateSeatDropdown();
       refreshAdminMonitorIfOpen();
+    } else if (d.type === 'PLAYER_LEAVE_WAITING') {
+      const existing = appState.remotePlayers[d.seatCode];
+      if (existing && existing.waiting && !existing.roleId) {
+        delete appState.remotePlayers[d.seatCode];
+        updateRoomStatusBanner();
+        populateSeatDropdown();
+        refreshAdminMonitorIfOpen();
+      }
     }
   };
 }
@@ -326,12 +357,17 @@ function initLocalChannel() {
 // ── 訂閱房間 ────────────────────────────────────────────────────
 
 export async function subscribeToRoom(roomCode) {
-  const cleanRoom = String(roomCode || 'KL2026').trim().toUpperCase();
+  const cleanRoom = sanitizeRoomCode(roomCode);
+  const roomInputEl = document.getElementById('lobbyRoomInput');
+  if (roomInputEl && roomInputEl.value.trim().toUpperCase() !== cleanRoom) {
+    roomInputEl.value = cleanRoom;
+  }
   const roomChanged = cleanRoom !== currentRoom;
   appState.roomId = cleanRoom;
   currentRoom = cleanRoom;
 
   if (roomChanged) {
+    handledRemoteEventIds.clear();
     // 換房等於換一場遊戲。所有「這一場才成立」的東西都必須清掉，
     // 否則新房間會沿用舊房間的牌與戳記：玩家一進新局就自帶舊身分，
     // 而且 pushRoomStateToSync() 會把舊牌當成新房間的權威牌發出去，
@@ -468,7 +504,7 @@ export function updateRoomStatusBanner() {
   const box = document.getElementById('roomStatusSummary');
   if (!box) return;
   const checkedCount = Object.keys(appState.remotePlayers).length;
-  const cap = appState.totalPlayers || 40;
+  const cap = typeof appState.totalPlayers === 'number' ? appState.totalPlayers : 40;
   // 「房間文件存在」不等於「已開局」：任何一個頁面開著就會把房間文件發出去，
   // 所以剛部署完、還沒有人發牌時，第一位訪客也會看到「已開局」——那是錯的。
   // 真正代表開局的只有一個東西：主持人發過牌（戳記 > 0）。
@@ -486,7 +522,7 @@ export function updateRoomStatusBanner() {
     ? `<span style="font-size:0.72rem;color:#fbbf24;">⏳ 尚未發牌：可先登記進入候陣營地，發牌後自動入座</span>`
     : '';
   box.innerHTML = `
-    <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
+    <span>房間：<strong style="color:var(--gold-light);">${escapeHtml(appState.roomId)}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
     <span>已報到：<strong style="color:#86efac;">${checkedCount} / ${cap}</strong> 人</span>
     ${waitHint}
   `;
@@ -703,12 +739,13 @@ function sanitizeRoomMeta() {
  */
 export async function pushRoomMetaToSync() {
   const meta = sanitizeRoomMeta();
+  const stamp = bestDealStamp || appState.dealStamp || 0;
   const payload = {
     roomCode: appState.roomId,
     totalPlayers: appState.totalPlayers,
     roleCounts: appState.roleCounts,
-    assignments: undefined,
-    dealStamp: bestDealStamp || appState.dealStamp || 0,
+    assignments: stamp > 0 ? appState.seatAssignments : undefined,
+    dealStamp: stamp,
     bloodMoon: appState.bloodMoon,
     announcement: appState.announcement || '',
     roomMeta: meta,
@@ -746,6 +783,20 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
         return;
       }
     }
+  } else if (appState.waitingSeat && appState.waitingSeat.seatCode === seatCode) {
+    if (remoteData.adminCommandId && remoteData.adminCommandId !== appState.lastHandledAdminCmd) {
+      appState.lastHandledAdminCmd = remoteData.adminCommandId;
+      if (remoteData.adminCommandType === 'RESET') {
+        appState.waitingSeat = null;
+        delete appState.remotePlayers[seatCode];
+        switchExclusiveView('lobbyView');
+        showToast('⚠️ 主持人已重置你的背號報到狀態');
+        updateRoomStatusBanner();
+        populateSeatDropdown();
+        refreshAdminMonitorIfOpen();
+        return;
+      }
+    }
   }
   // 別人對我施展技能時，會在 shard 上留下 remoteEventMsg。
   // 這裡只認「沒處理過的」時間戳，避免每次收到 retained 都重播一次彈窗。
@@ -759,8 +810,8 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
   // 同一個時間戳只採納一次（retained 重連重播也不會重複套用）。
   if (appState.player && seatCode === appState.player.seatCode
       && remoteData.remoteEventTs
-      && remoteData.remoteEventTs !== appState.lastHandledRemoteEventTs) {
-    appState.lastHandledRemoteEventTs = remoteData.remoteEventTs;
+      && !handledRemoteEventIds.has(remoteData.remoteEventTs)) {
+    recordHandledEventId(remoteData.remoteEventTs);
     const p = appState.player;
     let adopted = false;
     if (typeof remoteData.hp === 'number' && remoteData.hp !== p.hp) {
@@ -783,10 +834,22 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
       p.debuffs = remoteData.debuffs.slice();
       adopted = true;
     }
-    // 行囊以 shard 為準（夜鶯偷走物品後，shard 是唯一已被扣減的事實）。
-    if (Array.isArray(remoteData.inventory)
-        && JSON.stringify(remoteData.inventory) !== JSON.stringify(p.inventory || [])) {
-      p.inventory = remoteData.inventory.map(it => ({ ...it }));
+    // 行囊以 shard 為準（夜鶯偷走物品後，shard 是唯一已被扣減的事實），
+    // 但保留本地既有或靜態目錄中的 atk/def/desc/exclusiveRole/untradeable 欄位。
+    if (Array.isArray(remoteData.inventory)) {
+      const digest = (arr) => (arr || []).map(x => `${x.id}:${x.qty || 1}`).join('|');
+      if (digest(remoteData.inventory) !== digest(p.inventory)) {
+        const localById = new Map((p.inventory || []).map(it => [it.id, it]));
+        p.inventory = remoteData.inventory.map(it => {
+          const baseDef = lookupItemDef(it.id) || {};
+          const localItem = localById.get(it.id) || {};
+          return { ...baseDef, ...localItem, ...it };
+        });
+        adopted = true;
+      }
+    }
+    if (typeof remoteData.maskBonusHp === 'number' && remoteData.maskBonusHp !== p.maskBonusHp) {
+      p.maskBonusHp = remoteData.maskBonusHp;
       adopted = true;
     }
     // 護體金鐘被消耗／續期時同步（damageRemoteSeat 會在擋下攻擊後清零）。
@@ -929,6 +992,26 @@ function publishWaitingPlayerPresence() {
   }
 }
 
+export function clearWaitingSeatPresence() {
+  const w = appState.waitingSeat;
+  if (!w) return;
+  const seatCode = w.seatCode;
+  appState.waitingSeat = null;
+  const existing = appState.remotePlayers[seatCode];
+  if (existing && existing.waiting && !existing.roleId) {
+    delete appState.remotePlayers[seatCode];
+  }
+  if (localChannel) {
+    localChannel.postMessage({ type: 'PLAYER_LEAVE_WAITING', roomCode: appState.roomId, seatCode });
+  }
+  if (client) {
+    client.publish(getRoomTopics().playerPrefix + seatCode, '', { retain: true });
+  }
+  updateRoomStatusBanner();
+  populateSeatDropdown();
+  refreshAdminMonitorIfOpen();
+}
+
 export function schedulePlayerStateSync(immediate = false) {
   // 候陣營地（V1.3.1）：還沒領到身分的玩家也要讓主持人看得到「已報到」。
   // 送一份不帶職業／血量的輕量檔，遠端座位表只會顯示名字。
@@ -966,13 +1049,22 @@ export function schedulePlayerStateSync(immediate = false) {
       // 只送 dragonMaskEquipped 旗標、不送「+3 是否已套用」，於是換裝置或重新載入後
       // 旗標是 true、maxHp 卻是基礎值，補血上限少 3 點，卸下時又會被再扣一次 3 點。
       maskHpBonusApplied: !!p.maskHpBonusApplied,
+      maskBonusHp: typeof p.maskBonusHp === 'number' ? p.maskBonusHp : 3,
       skillCooldownEnd: p.skillCooldownEnd || 0,
       emperorUsedCount: p.emperorUsedCount || 0,
       imperialShieldUntil: p.imperialShieldUntil || 0,
-      // 行囊只送可交易的輕量描述，讓夜啼鳥有東西可偷。
+      // 行囊保留必要屬性（atk/def/desc 等），避免跨玩家同步時洗掉未裝備神兵數值。
       inventory: (p.inventory || [])
         .filter(it => it.qty > 0)
-        .map(it => ({ id: it.id, name: it.name, category: it.category, price: it.price || 0, qty: it.qty })),
+        .map(it => {
+          const entry = { id: it.id, name: it.name, category: it.category, price: it.price || 0, qty: it.qty };
+          if (typeof it.atk === 'number') entry.atk = it.atk;
+          if (typeof it.def === 'number') entry.def = it.def;
+          if (it.desc) entry.desc = it.desc;
+          if (it.exclusiveRole) entry.exclusiveRole = it.exclusiveRole;
+          if (it.untradeable) entry.untradeable = true;
+          return entry;
+        }),
       lastSeen: Date.now()
     };
     const prevSelf = appState.remotePlayers[p.seatCode] || {};
@@ -1122,21 +1214,19 @@ export function applyRemoteSeatPatch(seatCode, patch = {}) {
  * 注意：本地版 applyDamage（game.js）由另一 agent 修改中，此處只動 sync.js
  * 側，邏輯對齊其「金鐘 → 護駕 → 一般結算」的三層順序。
  */
-export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷害') {
+export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷害', options = {}) {
   const prev = appState.remotePlayers[seatCode];
   if (!prev) return null;
+  const { debuff = null, debuffLabel = '', attackerNum = null } = options;
 
-  // (a) 皇帝護體金鐘：免疫此次攻擊。金鐘是「免疫下一次攻擊」，所以發動後
-  //     在守方自己的 shard 上清掉 imperialShieldUntil（守方裝置收到 retained
-  //     後會以本 shard 為準覆蓋，見 handleRemotePlayerUpdate／排程心跳）。
-  //     低優先對齊（review-mid #6）：本地版另要求 roleId === 'ROLE_EMPEROR'，
-  //     這裡補上同款判定，避免殘留舊值時非皇帝被誤免疫。
+  // (a) 皇帝護體金鐘：免疫此次攻擊（含傷害與附帶負面狀態），並揭露襲擊者背號。
   if (prev.imperialShieldUntil && Date.now() < prev.imperialShieldUntil
       && prev.roleId === 'ROLE_EMPEROR') {
+    const attackerInfo = attackerNum ? `（襲擊者：#${attackerNum} 號）` : '';
     return applyRemoteSeatPatch(seatCode, {
       imperialShieldUntil: 0,
-      remoteEventTs: Date.now(),
-      remoteEventMsg: `🛡️ 護體金鐘擋下了來自【${sourceLabel}】的攻擊！`
+      remoteEventTs: nextRemoteEventTs(),
+      remoteEventMsg: `🛡️ 護體金鐘擋下了來自【${sourceLabel}】的攻擊${attackerInfo}！`
     });
   }
 
@@ -1146,51 +1236,43 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
   if (link && link.expiresAt > Date.now() && link.guardSeat !== seatCode) {
     const guard = appState.remotePlayers[link.guardSeat];
     if (guard && (guard.hp || 0) > 1) {
-      // 龍影假面的 ×2 承受加倍跟著「實際挨打的人」走，與本地版一致。
-      // 本地版（game.js applyDamage 的護駕分支）對代扛傷害不套用防禦減免，
-      // 這裡也必須一樣——否則同一發攻擊在兩台裝置上算出不同數字。
       const guardDmg = guard.dragonMaskEquipped ? rawAmount * 2 : rawAmount;
       applyRemoteSeatPatch(link.guardSeat, {
         hp: Math.max(0, (guard.hp || 0) - guardDmg),
         lastDamageAt: Date.now(),
-        remoteEventTs: Date.now(),
+        remoteEventTs: nextRemoteEventTs(),
         remoteEventMsg: `⚔️【忠魂護駕】觸發！你替 ${seatCode.replace('PLAYER_', '#')} 號擋下了【${sourceLabel}】傷害（-${guardDmg} ❤️）！`
       });
-      // 連結是「擋下一次攻擊」的一次性判定，代扛後即解除並同步全場。
       if (appState.roomMeta?.guardLinks) {
         delete appState.roomMeta.guardLinks[seatCode];
       }
       pushRoomMetaToSync();
-      // 被保護者 shard 也留一筆事件訊息，讓他知道自己被打了但有人代扛。
       return applyRemoteSeatPatch(seatCode, {
-        remoteEventTs: Date.now(),
+        remoteEventTs: nextRemoteEventTs(),
         remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，但【忠魂護駕】已由隊友代扛傷害！`
       });
     }
-    // 護衛已倒下或不在場：連結失效（與本地版一致），解除後走一般結算。
     if (appState.roomMeta?.guardLinks) {
       delete appState.roomMeta.guardLinks[seatCode];
       pushRoomMetaToSync();
     }
   }
 
-  // (c) 一般結算：公式必須與本地版 applyDamage 逐字一致——
-  //     finalDmg = max(1, raw − 防禦)；戴龍影假面再 ×2。
-  //     過去這裡寫成 max(1, round(raw × mult))、完全不扣防禦，於是同一發技能
-  //     在攻擊者畫面（本地公式）與守方畫面（遠端公式）算出不同傷害，
-  //     高防職業（玄甲軍 3 防）在跨裝置時等於沒有防禦。
-  //     防禦值由守方心跳帶上 shard（見 schedulePlayerStateSync 的 def 欄位），
-  //     舊 shard 沒有 def 時回退 0（＝舊行為，不會更糟）。
+  // (c) 一般結算：合併 hp 與附帶 debuff 為單一原子補丁，避免雙重 remoteEventTs 碰撞或戰報重複。
   const def = Number(prev.def) || 0;
   const baseDmg = Math.max(1, rawAmount - def);
   const dmg = prev.dragonMaskEquipped ? baseDmg * 2 : baseDmg;
   const nextHp = Math.max(0, (prev.hp || 0) - dmg);
-  return applyRemoteSeatPatch(seatCode, {
+  const patch = {
     hp: nextHp,
     lastDamageAt: Date.now(),
-    remoteEventTs: Date.now(),
-    remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，體力 -${dmg} ❤️（剩 ${nextHp} / ${prev.maxHp || 6}）`
-  });
+    remoteEventTs: nextRemoteEventTs(),
+    remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，體力 -${dmg} ❤️（剩 ${nextHp} / ${prev.maxHp || 6}）${debuffLabel ? `，並陷入【${debuffLabel}】` : ''}`
+  };
+  if (debuff) {
+    patch.debuffs = Array.from(new Set([...(prev.debuffs || []), debuff]));
+  }
+  return applyRemoteSeatPatch(seatCode, patch);
 }
 
 export function getSyncDiagnostics() {

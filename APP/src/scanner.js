@@ -1,6 +1,6 @@
 import { appState } from './state.js';
 import { SITE_STATIONS, HINT_QR_LIST, LEGACY_SITE_ALIAS_MAP, VALID_QR_TOKENS, MAX_PLAYERS } from './data.js';
-import { showToast, openModal, closeModal } from './ui.js';
+import { showToast, openModal, closeModal, escapeHtml } from './ui.js';
 import { decodeByteModeFromMatrix, getTokenPatterns } from './qr.js';
 import { checkinPlayer, handleExploreSite, handleHerbValleySite, openMerchantModal,
          unlockSteleByScan, unlockSteleHintByScan, openAltarBreakModal,
@@ -327,7 +327,16 @@ export async function decodeQrFromImageFile(file, scanMode = 'game') {
     canvas.width = targetSize;
     canvas.height = targetSize;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, targetSize, targetSize);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetSize, targetSize);
+    const nw = img.naturalWidth || img.width || targetSize;
+    const nh = img.naturalHeight || img.height || targetSize;
+    const scale = Math.min(targetSize / nw, targetSize / nh);
+    const dw = nw * scale;
+    const dh = nh * scale;
+    const dx = (targetSize - dw) / 2;
+    const dy = (targetSize - dh) / 2;
+    ctx.drawImage(img, dx, dy, dw, dh);
     URL.revokeObjectURL(imgUrl);
 
     let detected = null;
@@ -643,5 +652,5 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
     return;
   }
 
-  openModal('❓ 未知代碼', `<p>無法識別的迷陣代碼：<code>${code}</code></p>`);
+  openModal('❓ 未知代碼', `<p>無法識別的迷陣代碼：<code>${escapeHtml(code)}</code></p>`);
 }
