@@ -1,7 +1,7 @@
 # AGENTS.md — 《崑崙迷陣：長生劫》專案交接上下文
 
 > 本檔供 Antigravity / DSH / Claude Code / Cursor 等 agent 在修改本專案檔案時自動載入。
-> 內容依實際掃描工作區（2026-12-14，git HEAD `0f73fd9`）撰寫；無法從工作區確認者標「待確認」。
+> 內容依實際掃描工作區（2026-12-16，git HEAD `1b59e4b`，`V1.5.1`）撰寫；無法從工作區確認者標「待確認」。
 > 改任何程式碼前請先讀 «README.md»（給非技術讀者）與 «dev/README-技術.md»（技術總覽）。
 
 ---
@@ -101,7 +101,7 @@
 | 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.1` |
 
 - **部署身分**：`deploy.sh` 用 `gh` CLI（需先 `gh auth login`）；`deploy_cli.ps1` 指定 commit user `Spencer-F3D` / `kanhf28@gmail.com`。
-- **重要**：密碼勿直接手改 `secrets.js`，一律走 `change_passwords.py`（它會同步 secrets.js＋README＋技術文件）。
+- **重要**：密碼勿直接手改 `secrets.js`，建議走 `change_passwords.py`（具備格式校驗與模板轉義防護；文件已不再寫死明文密碼）。
 
 ## 6. 程式碼與提交規範
 
@@ -127,13 +127,14 @@
 
 - **目前版本**：`V1.5.1`（全檢修復版），2026-12-16。
 - **git 近期提交**（新→舊）：
+  - `1b59e4b` V1.5.1 全檢修復版：同步版本號、啟動腳本與專案文件
+  - `9268cf9` V1.5.1 修復腳本安全性（STATIC-04～05）
+  - `2c3737a` V1.5.1 修復實機與同步缺陷（BUG-01～13、STATIC-01～03）
   - `ea3ba07` V1.5.0 V2 玩法整合版：整合新版玩法並修正邏輯缺陷
   - `41664e6` V1.4.2 回歸修復版：同步版本號與發行紀錄
-  - `0f73fd9` 修復 V1.4.1 回歸：舊局勝負繼承（A）與 debuff 致死不觸發勝利（B）
-  - `33b4481` V1.4.1 修復程式碼檢視報告 22 項問題（18 項修復、4 項標註處理）
 - **最新修復重點（V1.5.1）**：
   - 完成實機測試報告 13 項 Bug（單人測試切角、RESET 返大廳、皇帝虎符輸入欄、防窺完整遮罩、局終鎖定與階段標籤、跨房清理、候陣過濾與施毒確認、回收估價、未發牌必填姓名、固定背號檢核、9 站點與提示海報標題、行動版 RWD、切換血月保留報告與文案／啟動腳本修正）與 5 項靜態審查問題（MQTT 空訊息清座、快照補全 `roomMeta`、轉職道具清理、換密碼腳本隔離、MinGit SHA-256 校驗）。
-- **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、DOM id、版本三處、55 action、13 QR）、`check-imports.mjs` 全過。
+- **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、67 DOM id、版本三處 `V1.5.1`、61 action、13 QR）、`check-imports.mjs` 全過。
 - **工作區狀態**：乾淨（無未提交變更）。
 
 ## 9. 未完成事項
@@ -169,7 +170,7 @@
 - **改 `data-action` 忘了 `actions.js`** → `check_actions.py` 失敗、UI 自檢誤報。
 - **改規則先動 `game.js`** → 數值多來源漂移；應先改 `data.js`。
 - **在 `game.js ↔ sync.js` 模組頂層互相呼叫** → 循環匯入在頂層求值變 `undefined`，白屏。只在函式體內呼叫。
-- **用手動改 `secrets.js` 換密碼** → 文件不同步；用 `change_passwords.py`。
+- **直接手改 `secrets.js` 換密碼** → 缺少格式校驗與轉義檢查；請用 `change_passwords.py` 或 `①換密碼.bat`。
 - **同機多分頁驗 MQTT** → `BroadcastChannel` 遮蔽真實問題；用隔離 context。
 - **`http://` 用手機相機** → `getUserMedia` 被拒；要 HTTPS 或 localhost。
 - **部署到 EMQX 代理** → 不投遞 retained，後進場拿不到牌。
