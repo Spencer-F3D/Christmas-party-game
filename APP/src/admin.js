@@ -5,7 +5,7 @@ import { ROLES, SITE_STATIONS, HINT_QR_LIST, ROLE_ORDER, MILITIA_TALENTS,
 import { showToast, openModal, closeModal, switchExclusiveView, escapeHtml } from './ui.js';
 import { renderQrSvg } from './qr.js';
 import { computeRoleStats, renderGameView, pushLog } from './game.js';
-import { schedulePlayerStateSync, applyRoomDocData } from './sync.js';
+import { applyRoomDocData } from './sync.js';
 
 // 主持人總控台（角色配置／玩家監控／單人測試／列印自檢）與列印視圖。
 
@@ -80,12 +80,13 @@ export function openAdminConsoleModal(tabOverride = null) {
       <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px; font-size:0.82rem;">
         <div style="display:flex; justify-content:space-between; font-weight:800;">
           <span>房間局號：<code style="color:var(--gold-light);">${escapeHtml(appState.roomId)}</code></span>
-          <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">總人數：${stats.total} / ${MAX_PLAYERS} 人</span>
+          <span style="color:${totalValid ? 'var(--gold-light)' : '#fca5a5'};">${(appState.dealStamp || 0) > 0 ? '下一局配置' : '總人數'}：${stats.total} / ${MAX_PLAYERS} 人</span>
         </div>
         <div style="margin-top:4px; display:flex; gap:12px;">
           <span style="color:#86efac;">忠良陣營：${stats.good} 人</span>
           <span style="color:#fca5a5;">邪教陣營：${stats.evil} 人</span>
         </div>
+        ${(appState.dealStamp || 0) > 0 ? `<div style="margin-top:4px; font-size:0.74rem; color:#fde047;">ℹ️ 目前對局進行中（現行 ${appState.totalPlayers} 人），調整人數僅預備於下一局，點擊「一鍵隨機分配並同步開局」後生效。</div>` : ''}
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
@@ -112,8 +113,8 @@ export function openAdminConsoleModal(tabOverride = null) {
         <div style="font-size:0.78rem; font-weight:700; color:var(--gold-light); margin-bottom:6px;">📌 預先指定固定背號（選填，未指定者隨機分配）</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <select id="fixedSeatSelect" style="width:92px; padding:5px 8px; font-size:0.8rem;">
-            ${(appState.totalPlayers || 0) > 0
-              ? Array.from({ length: appState.totalPlayers }, (_, i) => {
+            ${((appState.dealStamp || 0) > 0 ? stats.total : (appState.totalPlayers || 0)) > 0
+              ? Array.from({ length: (appState.dealStamp || 0) > 0 ? stats.total : appState.totalPlayers }, (_, i) => {
                   const sc = `PLAYER_${String(i + 1).padStart(2, '0')}`;
                   return `<option value="${sc}">#${String(i + 1).padStart(2, '0')}</option>`;
                 }).join('')
@@ -358,17 +359,42 @@ function describeSyncMode() {
   }
 }
 
+export function exitSoloTestMode() {
+  const snap = appState._preSoloSnapshot;
+  appState.isSoloTestActive = false;
+  appState.player = null;
+  appState._preSoloSnapshot = null;
+  if (snap) {
+    appState.puzzlesSolved = snap.puzzlesSolved;
+    appState.stelesUnlocked = snap.stelesUnlocked;
+    appState.steleHintsFound = snap.steleHintsFound;
+    appState.roomMeta = snap.roomMeta;
+    appState.gameOver = snap.gameOver;
+    appState.altarBroken = snap.altarBroken;
+    appState.announcement = snap.announcement;
+    applyRoomDocData({ announcement: snap.announcement });
+  }
+  const pill = document.getElementById('phasePill');
+  if (pill) {
+    pill.textContent = appState.gameOver
+      ? (appState.gameOver.faction === 'good' ? '🏆 忠良獲勝・局終' : '💀 邪教獲勝・局終')
+      : (appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期');
+  }
+}
+
 export function launchSoloTestFromAdmin() {
-  // L1: 單人測試會把本機狀態整個覆寫成 PLAYER_01；若這個背號目前有真人手機在用，
-  // 會直接蓋掉對方的角色與同步狀態。啟動前先檢查 90 秒內有活動的真人，有就警告並拒絕；
-  // 無人或很久沒活動（殘影）才照舊放行。
-  const soloRemote = appState.remotePlayers['PLAYER_01'];
-  const isSelfOrSolo = (appState.player && appState.player.seatCode === 'PLAYER_01')
-    || (soloRemote && soloRemote.soloTest)
-    || appState.isSoloTestActive;
-  if (soloRemote && soloRemote.lastSeen && (Date.now() - soloRemote.lastSeen) < 90000 && !isSelfOrSolo) {
-    showToast(`⚠️ 背號 #01 目前有真人使用（${Math.round((Date.now() - soloRemote.lastSeen) / 1000)} 秒前活動）`);
-    return;
+  // 單人測試全程於本機隔離（isSoloIsolated 攔截一切對外同步），
+  // 首次進入前先快照保存正式房間狀態，退出時完整還原，絕不污染正式局。
+  if (!appState.isSoloTestActive) {
+    appState._preSoloSnapshot = {
+      puzzlesSolved: { ...(appState.puzzlesSolved || { 1: false, 2: false, 3: false, 4: false }) },
+      stelesUnlocked: { ...(appState.stelesUnlocked || { 1: false, 2: false, 3: false, 4: false }) },
+      steleHintsFound: { ...(appState.steleHintsFound || { 1: false, 2: false, 3: false, 4: false }) },
+      roomMeta: JSON.parse(JSON.stringify(appState.roomMeta || { guardLinks: {}, siteTraps: {}, deletedTraps: {}, deletedGuardLinks: {}, beastHuntLog: [] })),
+      gameOver: appState.gameOver ? { ...appState.gameOver } : null,
+      altarBroken: !!appState.altarBroken,
+      announcement: appState.announcement || ''
+    };
   }
 
   const chosenRoleId = document.getElementById('soloTestRoleSelect')?.value || 'ROLE_HERBALIST';
@@ -409,17 +435,14 @@ export function launchSoloTestFromAdmin() {
     inventory: soloInv
   };
 
-  const wasGameOver = !!appState.gameOver;
   appState.gameOver = null;
   appState.altarBroken = false;
-  if (appState.roomMeta) {
-    appState.roomMeta.gameOver = null;
-    appState.roomMeta.altarBroken = false;
-  }
-  if (wasGameOver) {
-    appState.announcement = '';
-    applyRoomDocData({ announcement: '' });
-  }
+  appState.puzzlesSolved = { 1: false, 2: false, 3: false, 4: false };
+  appState.stelesUnlocked = { 1: false, 2: false, 3: false, 4: false };
+  appState.steleHintsFound = { 1: false, 2: false, 3: false, 4: false };
+  appState.roomMeta = { guardLinks: {}, siteTraps: {}, deletedTraps: {}, deletedGuardLinks: {}, beastHuntLog: [], altarBroken: false, gameOver: null, metaSeq: 0 };
+  appState.announcement = '';
+  applyRoomDocData({ announcement: '' });
   const pill = document.getElementById('phasePill');
   if (pill) pill.textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
 
@@ -430,12 +453,11 @@ export function launchSoloTestFromAdmin() {
   appState.lastBeastTime = 0;
   appState.disguiseMode = false;
   appState.logs = [];
-  pushLog(`🧪 主持人啟動單人測試／切角模式（角色：【${role.name}】，滿資源已載入）。`);
+  pushLog(`🧪 主持人啟動單人測試／切角模式（角色：【${role.name}】，本機隔離不影響正式局）。`);
   closeModal();
   switchExclusiveView('gameView');
   renderGameView();
-  schedulePlayerStateSync(true);
-  showToast(`🧪 已切換至【${role.name}】單人測試視角`);
+  showToast(`🧪 已切換至【${role.name}】單人測試視角（已隔離）`);
 }
 
 export function renderPrintPlayerQrPages(rangeOverride = null) {

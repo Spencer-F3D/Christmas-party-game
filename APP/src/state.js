@@ -19,6 +19,7 @@ export const appState = {
   playerQrRange: 'all',
   isAdmin: false,
   isSoloTestActive: false,
+  _preSoloSnapshot: null,
   adminActiveTab: 'roles',
   monitorFilter: 'all',
   cheatScanUnlocked: false,
@@ -56,6 +57,7 @@ export const appState = {
   // 「破陣前」與「破陣後」——破陣後才打死皇帝不算邪教勝。
   altarBroken: false,
   gameOver: null,
+  lastDamageOutcome: null,
   logs: [],
   toastTimer: null,
   // 場地共享狀態（主持人／全場同步）：護衛連結、陷阱、異獸討伐紀錄。
@@ -63,6 +65,8 @@ export const appState = {
   roomMeta: {
     guardLinks: {},
     siteTraps: {},
+    deletedTraps: {},
+    deletedGuardLinks: {},
     beastHuntLog: []
   },
   debuffTickCounter: 0,

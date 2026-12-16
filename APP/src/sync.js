@@ -668,21 +668,42 @@ export function applyRoomDocData(data) {
  *     依時間戳新→舊排序後取最新 30 筆。
  * metaSeq 保留原語義（單調遞增，作為整體新舊的粗判），不再當成覆蓋許可。
  */
+function isSoloIsolated() {
+  return Boolean(appState.isSoloTestActive || appState.player?.soloTest);
+}
+
 function mergeRoomMetaPerKey(local, remote) {
-  const remoteNewer = (remote.metaSeq || 0) > (local.metaSeq || 0);
-  const mergeMap = (l = {}, r = {}) => {
-    // 遠端嚴格較新時：遠端沒有的 key＝已被遠端刪除，不從本地復活。
-    const out = remoteNewer ? { ...r } : { ...r, ...l };
-    for (const key of Object.keys(r)) {
-      if (!(key in l)) continue; // 只在本地有、遠端也有時才需要裁決
-      const lv = l[key], rv = r[key];
-      if (!lv || !rv) { out[key] = lv || rv; continue; }
-      const lt = Math.max(lv.expiresAt || 0, lv.plantedAt || 0);
-      const rt = Math.max(rv.expiresAt || 0, rv.plantedAt || 0);
-      out[key] = rt > lt ? rv : lv;
+  const mergeDeletes = (ld = {}, rd = {}) => {
+    const out = { ...ld };
+    for (const [k, ts] of Object.entries(rd || {})) {
+      if (typeof ts === 'number' && ts > (out[k] || 0)) out[k] = ts;
     }
     return out;
   };
+  const deletedTraps = mergeDeletes(local.deletedTraps, remote.deletedTraps);
+  const deletedGuardLinks = mergeDeletes(local.deletedGuardLinks, remote.deletedGuardLinks);
+
+  const trapTs = (v) => (v ? (v.plantedAt || 0) : 0);
+  const guardTs = (v) => (v ? (v.createdAt || (v.expiresAt ? v.expiresAt - 300000 : 0)) : 0);
+
+  // LWW-Element-Set：兩側聯集合併後，剪除所有時間戳 <= tombstone 的已刪除鍵，
+  // 確保即使兩端 metaSeq 相同（併發修改）也不會復活已觸發或已解除的項目。
+  const mergeWithTombstone = (l = {}, r = {}, deletedMap = {}, getTs) => {
+    const out = {};
+    const keys = new Set([...Object.keys(l || {}), ...Object.keys(r || {})]);
+    for (const key of keys) {
+      const lv = l?.[key];
+      const rv = r?.[key];
+      let chosen = null;
+      if (lv && rv) chosen = getTs(rv) > getTs(lv) ? rv : lv;
+      else chosen = lv || rv;
+      if (!chosen) continue;
+      if (getTs(chosen) <= (deletedMap[key] || 0)) continue;
+      out[key] = chosen;
+    }
+    return out;
+  };
+
   // beastHuntLog：兩側都是「最新在前」的陣列。合併＝聯集去重（以
   // seat+tier+at 為同一筆的指紋）→ 按時間戳新→舊排序 → 截 30 筆。
   const dedupeLog = (a = [], b = []) => {
@@ -699,8 +720,10 @@ function mergeRoomMetaPerKey(local, remote) {
     return merged.slice(0, 30);
   };
   return {
-    guardLinks: mergeMap(local.guardLinks, remote.guardLinks),
-    siteTraps: mergeMap(local.siteTraps, remote.siteTraps),
+    guardLinks: mergeWithTombstone(local.guardLinks, remote.guardLinks, deletedGuardLinks, guardTs),
+    siteTraps: mergeWithTombstone(local.siteTraps, remote.siteTraps, deletedTraps, trapTs),
+    deletedTraps,
+    deletedGuardLinks,
     beastHuntLog: dedupeLog(local.beastHuntLog, remote.beastHuntLog),
     // 勝負結果是單向旗標，只做 OR 合併：先達成者勝，後到的重複結果不會翻盤。
     altarBroken: !!local.altarBroken || !!remote.altarBroken,
@@ -720,6 +743,8 @@ function snapshotRoomMeta() {
   return {
     guardLinks: appState.roomMeta.guardLinks || {},
     siteTraps: appState.roomMeta.siteTraps || {},
+    deletedTraps: appState.roomMeta.deletedTraps || {},
+    deletedGuardLinks: appState.roomMeta.deletedGuardLinks || {},
     beastHuntLog: (appState.roomMeta.beastHuntLog || []).slice(0, 30),
     puzzlesSolved: appState.puzzlesSolved || { 1: false, 2: false, 3: false, 4: false },
     altarBroken: !!appState.altarBroken,
@@ -738,6 +763,7 @@ function sanitizeRoomMeta() {
  * 陷阱與護衛連結是「這個房間」的事，改動時必須立刻讓全場看到。
  */
 export async function pushRoomMetaToSync() {
+  if (isSoloIsolated()) return;
   const meta = sanitizeRoomMeta();
   const stamp = bestDealStamp || appState.dealStamp || 0;
   const payload = {
@@ -837,14 +863,16 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
     // 行囊以 shard 為準（夜鶯偷走物品後，shard 是唯一已被扣減的事實），
     // 但保留本地既有或靜態目錄中的 atk/def/desc/exclusiveRole/untradeable 欄位。
     if (Array.isArray(remoteData.inventory)) {
-      const digest = (arr) => (arr || []).map(x => `${x.id}:${x.qty || 1}`).join('|');
+      const digest = (arr) => (arr || []).map(x => `${x.id}:${x.qty ?? 0}`).join('|');
       if (digest(remoteData.inventory) !== digest(p.inventory)) {
         const localById = new Map((p.inventory || []).map(it => [it.id, it]));
-        p.inventory = remoteData.inventory.map(it => {
-          const baseDef = lookupItemDef(it.id) || {};
-          const localItem = localById.get(it.id) || {};
-          return { ...baseDef, ...localItem, ...it };
-        });
+        p.inventory = remoteData.inventory
+          .filter(it => (it.qty ?? 1) > 0)
+          .map(it => {
+            const baseDef = lookupItemDef(it.id) || {};
+            const localItem = localById.get(it.id) || {};
+            return { ...baseDef, ...localItem, ...it };
+          });
         adopted = true;
       }
     }
@@ -1013,6 +1041,7 @@ export function clearWaitingSeatPresence() {
 }
 
 export function schedulePlayerStateSync(immediate = false) {
+  if (isSoloIsolated()) return;
   // 候陣營地（V1.3.1）：還沒領到身分的玩家也要讓主持人看得到「已報到」。
   // 送一份不帶職業／血量的輕量檔，遠端座位表只會顯示名字。
   if (!appState.player && appState.waitingSeat) {
@@ -1041,9 +1070,25 @@ export function schedulePlayerStateSync(immediate = false) {
       def: getCombatStats(p).def,
       gold: p.gold,
       equipCount,
+      dealStamp: appState.dealStamp || 0,
       debuffs: p.debuffs,
       disguiseMode: appState.disguiseMode,
       soloTest: !!p.soloTest,
+      equipment: ['weapon', 'armor', 'trinket1', 'trinket2'].reduce((acc, k) => {
+        const eq = p.equipment?.[k];
+        if (eq && eq.id) {
+          const entry = { id: eq.id, name: eq.name, category: eq.category, price: eq.price || 0, qty: 1 };
+          if (typeof eq.atk === 'number') entry.atk = eq.atk;
+          if (typeof eq.def === 'number') entry.def = eq.def;
+          if (eq.desc) entry.desc = eq.desc;
+          if (eq.exclusiveRole) entry.exclusiveRole = eq.exclusiveRole;
+          if (eq.untradeable) entry.untradeable = true;
+          acc[k] = entry;
+        } else {
+          acc[k] = null;
+        }
+        return acc;
+      }, {}),
       dragonMaskEquipped: Object.values(p.equipment || {}).some(eq => eq && eq.id === 'ITEM_DRAGON_MASK'),
       // 龍影假面會把 maxHp 實體 +3（見 game.js onDragonMaskEquipped），但心跳過去
       // 只送 dragonMaskEquipped 旗標、不送「+3 是否已套用」，於是換裝置或重新載入後
@@ -1193,11 +1238,13 @@ export function applyRemoteSeatPatch(seatCode, patch = {}) {
   if (appState.player && appState.player.seatCode === seatCode) {
     handleRemotePlayerUpdate(seatCode, next);
   }
-  if (localChannel) {
-    localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode, payload: next });
-  }
-  if (client) {
-    client.publish(getRoomTopics().playerPrefix + seatCode, JSON.stringify(next), { retain: true });
+  if (!isSoloIsolated()) {
+    if (localChannel) {
+      localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode, payload: next });
+    }
+    if (client) {
+      client.publish(getRoomTopics().playerPrefix + seatCode, JSON.stringify(next), { retain: true });
+    }
   }
   refreshAdminMonitorIfOpen();
   return next;
@@ -1223,11 +1270,12 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
   if (prev.imperialShieldUntil && Date.now() < prev.imperialShieldUntil
       && prev.roleId === 'ROLE_EMPEROR') {
     const attackerInfo = attackerNum ? `（襲擊者：#${attackerNum} 號）` : '';
-    return applyRemoteSeatPatch(seatCode, {
+    const shard = applyRemoteSeatPatch(seatCode, {
       imperialShieldUntil: 0,
       remoteEventTs: nextRemoteEventTs(),
       remoteEventMsg: `🛡️ 護體金鐘擋下了來自【${sourceLabel}】的攻擊${attackerInfo}！`
     });
+    return { outcome: 'shield', dmg: 0, shard };
   }
 
   // (b) 忠魂護駕：guardLinks 以被保護者的 seatCode 為 key，連結未過期且
@@ -1235,6 +1283,13 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
   const link = appState.roomMeta?.guardLinks?.[seatCode];
   if (link && link.expiresAt > Date.now() && link.guardSeat !== seatCode) {
     const guard = appState.remotePlayers[link.guardSeat];
+    const markGuardDeleted = () => {
+      if (!appState.roomMeta) return;
+      if (!appState.roomMeta.deletedGuardLinks) appState.roomMeta.deletedGuardLinks = {};
+      const baseTs = link.createdAt || (link.expiresAt ? link.expiresAt - 300000 : 0);
+      appState.roomMeta.deletedGuardLinks[seatCode] = Math.max(Date.now(), baseTs + 1);
+      if (appState.roomMeta.guardLinks) delete appState.roomMeta.guardLinks[seatCode];
+    };
     if (guard && (guard.hp || 0) > 1) {
       const guardDmg = guard.dragonMaskEquipped ? rawAmount * 2 : rawAmount;
       applyRemoteSeatPatch(link.guardSeat, {
@@ -1243,19 +1298,16 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
         remoteEventTs: nextRemoteEventTs(),
         remoteEventMsg: `⚔️【忠魂護駕】觸發！你替 ${seatCode.replace('PLAYER_', '#')} 號擋下了【${sourceLabel}】傷害（-${guardDmg} ❤️）！`
       });
-      if (appState.roomMeta?.guardLinks) {
-        delete appState.roomMeta.guardLinks[seatCode];
-      }
+      markGuardDeleted();
       pushRoomMetaToSync();
-      return applyRemoteSeatPatch(seatCode, {
+      const shard = applyRemoteSeatPatch(seatCode, {
         remoteEventTs: nextRemoteEventTs(),
         remoteEventMsg: `⚔️ 你受到【${sourceLabel}】攻擊，但【忠魂護駕】已由隊友代扛傷害！`
       });
+      return { outcome: 'guarded', dmg: 0, guardSeat: link.guardSeat, guardNum: link.guardNum, guardDmg, shard };
     }
-    if (appState.roomMeta?.guardLinks) {
-      delete appState.roomMeta.guardLinks[seatCode];
-      pushRoomMetaToSync();
-    }
+    markGuardDeleted();
+    pushRoomMetaToSync();
   }
 
   // (c) 一般結算：合併 hp 與附帶 debuff 為單一原子補丁，避免雙重 remoteEventTs 碰撞或戰報重複。
@@ -1272,7 +1324,8 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
   if (debuff) {
     patch.debuffs = Array.from(new Set([...(prev.debuffs || []), debuff]));
   }
-  return applyRemoteSeatPatch(seatCode, patch);
+  const shard = applyRemoteSeatPatch(seatCode, patch);
+  return { outcome: 'hit', dmg, shard };
 }
 
 export function getSyncDiagnostics() {

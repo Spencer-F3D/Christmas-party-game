@@ -115,7 +115,7 @@ export const ROLE_ORDER = [
 
 export const MILITIA_TALENTS = [
   { id: 'TALENT_STRONG', name: '💪 強身', short: '強身（血量+2 / 毒傷延緩）', desc: '開局最大與當前血量同步 +2（達 8/8），且負面狀態持續傷害發作間隔延長一倍。' },
-  { id: 'TALENT_ELOQUENT', name: '🗣️ 辯才', short: '辯才（購物8折 / 出售90%）', desc: '進入迷陣行商購買商品享有 8 折優惠，出售物品回收價提升至 90%。' },
+  { id: 'TALENT_ELOQUENT', name: '🗣️ 辯才', short: '辯才（購物8折 / 出售80%）', desc: '進入迷陣行商購買商品享有 8 折優惠，出售物品回收價提升至 80%（不超過買價）。' },
   { id: 'TALENT_MINER', name: '⛏️ 礦工', short: '礦工（探索與討伐銀兩 +50%）', desc: '探索秘境或討伐異獸獲得銀兩時，額外獲得 +50% 銀兩加成。' },
   { id: 'TALENT_FARMER', name: '🌿 菜農', short: '菜農（採集靈草 ×2）', desc: '採集或討伐獲得崑崙靈草時，獲得數量變為雙倍（×2）。' }
 ];

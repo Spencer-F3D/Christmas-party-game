@@ -600,6 +600,7 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
     const trapped = await triggerSiteTrapIfArmed(canonicalSite, station.name);
     if (trapped) return;
     if (appState.player && appState.player.roleId === 'ROLE_TRAPSMITH'
+        && appState.player.hp > 0
         && !appState.roomMeta?.siteTraps?.[canonicalSite]) {
       const enterDirect = () => {
         switch (canonicalSite) {

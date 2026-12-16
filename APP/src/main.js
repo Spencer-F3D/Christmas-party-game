@@ -14,8 +14,8 @@ import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
 import { startCameraScanner, toggleCameraTorch,
          openScannerModal, handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
-         launchSoloTestFromAdmin, renderPrintPlayerQrPages, renderPrintSiteQrPage,
-         renderPrintHintQrPage } from './admin.js';
+         launchSoloTestFromAdmin, exitSoloTestMode, renderPrintPlayerQrPages,
+         renderPrintSiteQrPage, renderPrintHintQrPage } from './admin.js';
 import { buildStandardQrMatrix, decodeByteModeFromMatrix, renderQrSvg } from './qr.js';
 import { ROLES, SITE_STATIONS, SHOP_CATALOG, ROLE_PRESETS,
          MIN_PLAYERS, MAX_PLAYERS } from './data.js';
@@ -27,7 +27,9 @@ import { ADMIN_PASSWORD, CHEAT_SCAN_PASSWORD } from './secrets.js';
 function pruneFixedAssignments() {
   const fixed = appState.fixedAssignments;
   if (!fixed || typeof fixed !== 'object') return;
-  const maxSeats = appState.totalPlayers || 0;
+  const maxSeats = (appState.dealStamp || 0) > 0
+    ? computeRoleStats().total
+    : (appState.totalPlayers || 0);
   const usedByRole = {};
   for (const seatCode of Object.keys(fixed).sort()) {
     const num = parseInt(seatCode.replace('PLAYER_', ''), 10);
@@ -75,6 +77,12 @@ function initApp() {
 
 function syncRoleCountsAfterEdit() {
   const stats = computeRoleStats();
+  if ((appState.dealStamp || 0) > 0) {
+    // 對局進行中：不重算種子假牌，也不清掉現行 roomMeta／破陣進度，僅預備下一局配置。
+    pruneFixedAssignments();
+    showToast('已更新下一局職業配置（按下「一鍵隨機分配並同步開局」後生效）');
+    return;
+  }
   if (stats.total <= 0) {
     appState.totalPlayers = 0;
     appState.seatAssignments = {};
@@ -137,7 +145,11 @@ document.addEventListener('click', (e) => {
     } else if (action === 'checkin-submit') {
       checkinPlayer();
     } else if (action === 'back-to-lobby') {
-      if (appState.waitingSeat) clearWaitingSeatPresence();
+      if (appState.isSoloTestActive || appState.player?.soloTest) {
+        exitSoloTestMode();
+      } else if (appState.waitingSeat) {
+        clearWaitingSeatPresence();
+      }
       switchExclusiveView('lobbyView');
       populateSeatDropdown();
       updateRoomStatusBanner();
@@ -177,7 +189,7 @@ document.addEventListener('click', (e) => {
         openModal('裝備槽空置', '<p>此裝備槽目前尚未穿戴任何物品，可從下方行囊點擊「裝備」穿戴。</p>');
       } else {
         const recycleVal = getItemSellPrice(eq, appState.player);
-        const ratePct = hasTalent(appState.player, 'TALENT_ELOQUENT') ? '90%' : '70%';
+        const ratePct = hasTalent(appState.player, 'TALENT_ELOQUENT') ? '80%' : '70%';
         const priceHtml = recycleVal === null
           ? '<p style="font-size:0.82rem; color:#fca5a5;">不可出售或贈與</p>'
           : `<p style="font-size:0.82rem; color:var(--text-muted);">行商回收估價（${ratePct}）：${recycleVal} G</p>`;
@@ -270,15 +282,27 @@ document.addEventListener('click', (e) => {
           showToast('☠️ 你已倒地，無法自行服藥——需太醫【回春妙手】或主持人天恩救援');
           return;
         }
+        if (p.hp >= p.maxHp && !(p.debuffs || []).includes('bleed')) {
+          showToast('💚 氣血已滿且無裂傷，無需服用九轉回春丹');
+          return;
+        }
         p.hp = Math.min(p.maxHp, p.hp + 2);
         p.debuffs = p.debuffs.filter(d => d !== 'bleed');
         pushLog('服用【九轉回春丹】，體力 +2 且解除【裂傷】！');
         showToast('💊 服用九轉回春丹，體力 +2');
       } else if (item.id === 'antidote') {
+        if (!(p.debuffs || []).includes('poison')) {
+          showToast('✨ 目前未中普通中毒，無需服用清心解毒丸');
+          return;
+        }
         p.debuffs = p.debuffs.filter(d => d !== 'poison');
         pushLog('服用【清心解毒丸】，解除【普通中毒】！');
         showToast('💊 已解除普通中毒');
       } else if (item.id === 'detox_pill' || item.id === 'super_antidote') {
+        if (!(p.debuffs || []).some(d => d === 'super_poison' || d === 'poison')) {
+          showToast('✨ 目前體內無毒素，無需服用解毒丹藥');
+          return;
+        }
         p.debuffs = p.debuffs.filter(d => d !== 'super_poison' && d !== 'poison');
         pushLog(`服用【${item.name}】，徹底清除體內毒素！`);
         showToast('✨ 已清除體內所有毒素');
@@ -563,6 +587,12 @@ document.addEventListener('click', (e) => {
       }
       base.ROLE_MILITIA = militia;
       appState.roleCounts = base;
+      if ((appState.dealStamp || 0) > 0) {
+        pruneFixedAssignments();
+        openAdminConsoleModal('roles');
+        showToast(`已預備下一局 ${target} 人配置（按下「一鍵隨機分配並同步開局」後生效）`);
+        return;
+      }
       appState.totalPlayers = target;
       applyLocalFallbackDeal();
       pruneFixedAssignments();
@@ -573,6 +603,19 @@ document.addEventListener('click', (e) => {
       showToast(`已配置 ${target} 人（民兵 ${militia} ＋ 特殊職業 ${specialTotal}）`);
     } else if (action === 'apply-role-preset') {
       const preset = target.dataset.preset;
+      if ((appState.dealStamp || 0) > 0) {
+        if (preset === '0') {
+          Object.keys(appState.roleCounts).forEach(k => { appState.roleCounts[k] = 0; });
+          appState.fixedAssignments = {};
+        } else {
+          const presetCounts = ROLE_PRESETS[parseInt(preset, 10)];
+          if (presetCounts) appState.roleCounts = { ...presetCounts };
+          pruneFixedAssignments();
+        }
+        openAdminConsoleModal('roles');
+        showToast(`已預備下一局 ${preset === '0' ? '歸零' : preset + '人'} 配置（重新發牌後生效）`);
+        return;
+      }
       if (preset === '0') {
         Object.keys(appState.roleCounts).forEach(k => { appState.roleCounts[k] = 0; });
         appState.totalPlayers = 0;
@@ -597,7 +640,10 @@ document.addEventListener('click', (e) => {
       const seatCode = document.getElementById('fixedSeatSelect')?.value;
       const roleId = document.getElementById('fixedRoleSelect')?.value;
       const seatNum = parseInt((seatCode || '').replace('PLAYER_', ''), 10);
-      if (!seatCode || !Number.isInteger(seatNum) || seatNum < 1 || seatNum > (appState.totalPlayers || 0)) {
+      const maxConfigurable = (appState.dealStamp || 0) > 0
+        ? computeRoleStats().total
+        : (appState.totalPlayers || 0);
+      if (!seatCode || !Number.isInteger(seatNum) || seatNum < 1 || seatNum > maxConfigurable) {
         showToast('⚠️ 該背號超出目前總人數範圍');
         return;
       }
@@ -626,6 +672,10 @@ document.addEventListener('click', (e) => {
       if (stats.total < MIN_PLAYERS || stats.total > MAX_PLAYERS) {
         showToast(`⚠️ 總人數需介於 ${MIN_PLAYERS} ～ ${MAX_PLAYERS} 人之間！`);
         return;
+      }
+      if (appState.isSoloTestActive || appState.player?.soloTest) {
+        exitSoloTestMode();
+        switchExclusiveView('lobbyView');
       }
       // 權威發牌：本機洗一份新牌 → 蓋戳記 → 發布全場（retained）。
       const dealt = dealRolesAuthoritative();
