@@ -2,6 +2,29 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.3] — 2026-12-16
+
+**實戰加固版。** 依 `V1.5.2` 多 context 實測報告（`bug_addV2`）核實並修復 13 項 Bug 與 1 項時間戳遺漏（`N-03`）：
+
+### 修復
+
+- **物品守恆與經濟平衡（`APP/src/game.js`、`APP/src/sync.js`、`APP/src/data.js`、`APP/src/main.js`）**：
+  - `executeNightingaleSteal` 與 `handleRemotePlayerUpdate` 行囊比對移除 `|| 1` 誤判，修正偷取 `qty === 1` 物品時造成複製的問題。
+  - 民兵【辯才】行商回收折率調整為 `80%`（向下取整，不超過買價），消除 8 折買入、9 折賣出之無限刷銀兩套利。
+  - 滿血且無裂傷時服用【九轉回春丹】、無對應毒素時服用解毒丹藥改為提示不消耗。
+  - 百草先生【神農賜福】產出的靈草統一為 `price: 12` 與 `12G` 描述，與行商實際回收價一致。
+- **報到、重整與背號範圍驗證（`APP/src/game.js`、`APP/src/sync.js`）**：
+  - `checkinPlayer` 阻止倒地／同頁重返大廳重置復活；於 90 秒內同背號同名重新整理頁面時可放行並由遠端 shard 還原血量（含 0 HP）、裝備、行囊、異常與冷卻。
+  - `applyLocalFallbackDeal`、`checkinPlayer` 與 `tryLeaveWaitingCamp` 驗證背號範圍與底牌存在性，不再開放 1–5 人局的 6 席假座位，亦不再把縮減人數後的超額候陣玩家配成民兵。
+- **防窺遮罩與戰鬥回饋（`APP/src/game.js`、`APP/src/sync.js`、`APP/src/state.js`、`APP/src/scanner.js`）**：
+  - 防窺模式下隱藏面對面互動彈窗的技能名、技能結果彈窗內文，以及 HUD 的負面狀態與護駕膠囊。
+  - `damageRemoteSeat` 與 `applyDamage` 回傳實際結算結果（`'shield'`／`'guarded'`／`'hit'`），修復攻擊被金鐘／護駕擋下時的錯誤戰報、隱狼被金鐘擋下仍回血，以及陷阱被吸收顯示「承受 0 點傷害」的文案。
+  - 禁止倒地（`hp <= 0`）的千機魔匠掃碼埋設陷阱。
+- **總控台、單人測試隔離與併發同步（`APP/src/admin.js`、`APP/src/main.js`、`APP/src/sync.js`）**：
+  - 對局中（`dealStamp > 0`）調整職業人數改為僅預備下一局配置，不再重算假牌或清空現行破陣進度／`roomMeta`。
+  - 單人測試模式改為本機完全隔離（`isSoloIsolated()` 攔截外部推播，進出以 `_preSoloSnapshot` 保護並還原正式房間狀態）。
+  - `roomMeta` 引入 `deletedTraps`／`deletedGuardLinks` tombstone 機制，修正 `metaSeq` 相同併發合併時已消耗陷阱復活的問題。
+
 ## [V1.5.2] — 2026-12-16
 
 **全檢深修版。** 依 V1.5.1 測試報告核實並修復 19 項 Bug 及 2 項部分確認之設計缺陷：
