@@ -2,6 +2,31 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.1] — 2026-12-16
+
+**全檢修復版。** 依實機瀏覽器測試報告與靜態審查完成 13 項 Bug 與 5 項靜態問題修復：
+
+### 修復（實機測試 BUG-01～13）
+
+- **單人測試與總控台（`APP/src/admin.js`、`APP/src/main.js`、`APP/src/sync.js`）**：
+  - 單人測試切角不再被 `#01` 自身心跳鎖死；管理員對本機執行 `RESET` 後立即切回 `lobbyView`。
+  - 總控台固定背號加入人數範圍／配額／超額檢核與自動裁剪；調整配置同步更新大廳分母與主畫面；`全部歸零` 不再畫出假民兵；切換血月不再清空自檢輸出。
+- **核心玩法與防窺（`APP/src/game.js`、`APP/src/main.js`、`APP/src/data.js`、`APP/src/scanner.js`）**：
+  - 皇帝【天子詔令】面板補回 `#skillTargetInput` 目標輸入欄。
+  - 防窺易容改為完整遮罩（隱藏煉藥／煉蠱按鈕、千機陷阱卡片、龍影假面／金鐘狀態膠囊、假面裝備槽與明細戰報，並顯示民兵基準攻防）。
+  - `declareVictory` 後鎖定所有行動並更新 `#phasePill`；`resetRoundState` 與 `subscribeToRoom` 換房完整清除公告、`roomMeta`（`siteTraps`／`guardLinks`／`beastHuntLog`／`metaSeq`）與暫存目標／冷卻。
+  - 候陣營地玩家不可被下毒或贈銀／贈物；五毒散／劇毒蠱丸改為紅色「施毒」按鈕並需確認彈窗；行囊回收估價統一由 `getItemSellPrice` 計算（不可交易品不再顯示估價）；未發牌房間留空姓名亦受必填阻擋。
+  - 補齊 `KUNLUN_EXPLORE`、`KUNLUN_BEAST` 至 `SITE_STATIONS`（9 站點），舊碼正規化後統一經過陷阱判定；提示海報工具列標題動態更新。
+- **RWD、文案與工具（`APP/assets/css/style.css`、`APP/index.html`、`README.md`、`dev/package.json`）**：
+  - 窄螢幕（`≤480px`）修正按鈕直排、裝備槽改 2×2、Toast 移至底部避免遮擋頂欄；修正 `index.html`、`README.md` 規則文案與 `dev/package.json` `start` 腳本。
+
+### 修復（靜態問題 STATIC-01～05）
+
+- MQTT 收到空字串 retained 時清理對應 `remotePlayers[seatCode]` 並刷新座位表。
+- `handleSnapshotRequest` 補上只讀 `snapshotRoomMeta()` 且改以 `{ retain: false }` 發送，不再覆寫 broker retained。
+- `syncPlayerRoleWithAssignment` 換職業時清理舊職專屬道具／假面狀態並補發新職起始道具。
+- `change_passwords.py` 與 `password_gui.ps1` 移除對 `README.md`／`dev/README-技術.md` 的純文字全文替換；`deploy_lib.ps1` 下載 MinGit 前強制驗證官方 SHA-256。
+
 ## [V1.5.0] — 2026-12-15
 
 **V2 玩法整合版。** 依新版 HTML 方案整合新玩法至現有純靜態 MQTT 架構，並修正原方案多項邏輯與設計缺陷：

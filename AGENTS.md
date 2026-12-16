@@ -91,14 +91,14 @@
 
 | 設定 | 檔案／位置 | 目前值 |
 |---|---|---|
-| 管理員密碼 | `APP/src/secrets.js:16` `ADMIN_PASSWORD` | `isvbadmin` |
-| 快捷掃碼解鎖密碼 | `APP/src/secrets.js:19` `CHEAT_SCAN_PASSWORD` | `cheatscan` |
-| 破陣真言 | `APP/src/secrets.js:22` `ALTAR_MANTRA` | `168415` |
+| 管理員密碼 | `APP/src/secrets.js:16` `ADMIN_PASSWORD` | 見 `APP/src/secrets.js` |
+| 快捷掃碼解鎖密碼 | `APP/src/secrets.js:19` `CHEAT_SCAN_PASSWORD` | 見 `APP/src/secrets.js` |
+| 破陣真言 | `APP/src/secrets.js:22` `ALTAR_MANTRA` | 見 `APP/src/secrets.js` |
 | MQTT 代理 | `APP/src/sync.js:34-35` `DEFAULT_BROKERS` | `wss://broker.hivemq.com:8884/mqtt`（主）、`wss://broker.emqx.io:8084/mqtt`（備） |
 | 主題根 | `APP/src/sync.js:38` `TOPIC_ROOT` | `kunlun-maze/v2` |
 | 房間殘留期限 | `APP/src/sync.js:42` `STALE_ROOM_MS` | 6 小時 |
 | 預設房號／人數 | `APP/src/state.js:5,14` | `KL2026`／20 人 |
-| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.0` |
+| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.1` |
 
 - **部署身分**：`deploy.sh` 用 `gh` CLI（需先 `gh auth login`）；`deploy_cli.ps1` 指定 commit user `Spencer-F3D` / `kanhf28@gmail.com`。
 - **重要**：密碼勿直接手改 `secrets.js`，一律走 `change_passwords.py`（它會同步 secrets.js＋README＋技術文件）。
@@ -125,21 +125,19 @@
 
 ## 8. 目前開發進度
 
-- **目前版本**：`V1.5.0`（V2 玩法整合版），2026-12-15。
+- **目前版本**：`V1.5.1`（全檢修復版），2026-12-16。
 - **git 近期提交**（新→舊）：
+  - `ea3ba07` V1.5.0 V2 玩法整合版：整合新版玩法並修正邏輯缺陷
+  - `41664e6` V1.4.2 回歸修復版：同步版本號與發行紀錄
   - `0f73fd9` 修復 V1.4.1 回歸：舊局勝負繼承（A）與 debuff 致死不觸發勝利（B）
   - `33b4481` V1.4.1 修復程式碼檢視報告 22 項問題（18 項修復、4 項標註處理）
-  - `3b34df8` V1.4.0 同步歸正版：修復遠端結算被心跳回滾的系統性競態
-  - `268ec33` V1.3.5 / `4bff86e` V1.3.4 / `286ad28` V1.3.3 / `6c1ce69` V1.3.2 / `e5c67f5` V1.3.2 隔離頻道
-- **最新兩次修復重點**：
-  - `33b4481`：集中修復 22 項審查問題（皇帝金鐘、邪教勝利、龍影假面、倒地自救、部署腳本安全等）。
-  - `0f73fd9`：新增 `resetRoundState()`（發牌時清勝負／破陣／解謎／roomMeta）、`settlePlayerKnockout()`（統一倒地結算），並用 `roundFresh` 門檻擋掉舊 retained 文件灌回勝負。
+- **最新修復重點（V1.5.1）**：
+  - 完成實機測試報告 13 項 Bug（單人測試切角、RESET 返大廳、皇帝虎符輸入欄、防窺完整遮罩、局終鎖定與階段標籤、跨房清理、候陣過濾與施毒確認、回收估價、未發牌必填姓名、固定背號檢核、9 站點與提示海報標題、行動版 RWD、切換血月保留報告與文案／啟動腳本修正）與 5 項靜態審查問題（MQTT 空訊息清座、快照補全 `roomMeta`、轉職道具清理、換密碼腳本隔離、MinGit SHA-256 校驗）。
 - **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、DOM id、版本三處、55 action、13 QR）、`check-imports.mjs` 全過。
 - **工作區狀態**：乾淨（無未提交變更）。
 
 ## 9. 未完成事項
 
-- **MinGit 下載無完整性驗證**（`deploy_lib.ps1`）：部署時下載 MinGit 未做 checksum 比對，屬供應鏈風險；作者列為後續追蹤，尚未修。
 - **QR 編解碼長度不對稱**（`qr.js:66` vs `:276`）：編碼器允許 51–53 位元組，解碼器拒絕 >50；目前合法令牌皆 ≤15 位元組，**無實際觸發路徑**，屬潛在缺陷。
 - **QR 光學回退碼距偏小**（`scanner.js:240,283`）：62 個令牌間最小漢明距離約 5%，髒污／斜角時可能誤配相鄰背號。**靜態推測，未實機驗證**。
 - **「心神不寧」(confused) 無實際限制**（`data.js:69` 稱「行動受限」）：目前只顯示狀態，未施加行動限制；其 debuff 傷害已納入 `settlePlayerKnockout`。
@@ -154,7 +152,7 @@
 5. **`dev/original/` 單檔是壞的**（報到崩潰），僅供對照，勿部署。
 6. **主題頻道 `kunlun-maze/v2`**：舊版頁面若仍線上污染新局，把 `TOPIC_ROOT` 升 `v3` 即可整體隔離，不必關舊頁。
 7. **同機多分頁測同步不準**：`BroadcastChannel` 會互相補狀態，遮住壞掉的 MQTT 路徑。要用隔離瀏覽器 context（一般＋無痕或兩 profile）驗證雲端同步。
-8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.0`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
+8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.1`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
 
 ## 11. 重要設計決策
 
