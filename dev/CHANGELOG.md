@@ -2,6 +2,34 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.2] — 2026-12-16
+
+**全檢深修版。** 依 V1.5.1 測試報告核實並修復 19 項 Bug 及 2 項部分確認之設計缺陷：
+
+### 修復
+
+- **核心玩法與技能結算（`APP/src/game.js`、`APP/src/main.js`）**：
+  - 皇帝面對面掃碼 `use-skill-on-target` 與 `executeRoleSkill` 轉呼叫 `executeEmperorDecree('summon', ...)`，並禁止對自己發動虎符徵召。
+  - 太醫【回春妙手】在 `#skillTargetInput` 留空時確實執行自療，不再被殘留 `scannedTargetNum` 或必填檢查攔截。
+  - 玄甲軍穿脫【龍影假面】改以 `maskBonusHp` 記錄實際扣除量，消除低血量反覆穿脫無限回血漏洞。
+  - 倒地（`hp <= 0`）玩家禁止面對面贈銀與贈物。
+  - `applyDamage` 或 `processActionDebuffTick` 已觸發 `appState.gameOver` 時，不再開啟一般傷害／結果彈窗覆蓋勝利結算視窗。
+- **同步、安全與資料完整（`APP/src/sync.js`、`APP/src/data.js`、`APP/src/ui.js`）**：
+  - 跨玩家贈物／偷物與心跳序列化保留物品 `atk`、`def`、`desc`、`exclusiveRole`、`untradeable`，並以 `lookupItemDef` 補齊遠端行囊屬性。
+  - 四象殘碑答對後立即呼叫 `pushRoomMetaToSync()`，且 `pushRoomMetaToSync` 保留當前 `assignments`，確保破碑進度跨裝置同步且重整不遺失。
+  - 主持人重發牌（`dealRolesAuthoritative` / `applyRemoteAssignments`）傳入 `forceNewRound = true`，同背號抽到相同職業時亦完整重置血量、銀兩、裝備、行囊與冷卻。
+  - `nextRemoteEventTs()` 單調遞增事件時間戳搭配 `handledRemoteEventIds` 集合去重；巡城尉、方士、五毒教主改為單一原子 `damageRemoteSeat` 補丁，避免戰報重複或同毫秒吞傷。
+  - 夜啼鳥偷竊與毒藥下毒遇皇帝【護體金鐘】時確實消耗金鐘、阻擋負面狀態並通知皇帝襲擊者背號。
+  - 新增 `escapeHtml()` 跳脫未知掃碼、玩家姓名、戰報、公告輸入與 QR 預覽輸出；新增 `sanitizeRoomCode()` 過濾房號中的 MQTT 萬用字元 `#` / `+`。
+  - 新增 `clearWaitingSeatPresence()` 與 `handleRemotePlayerUpdate` 之候陣 `RESET` 處理，修復候陣營地返大廳自鎖與 MQTT 重置失效。
+- **總控台、防窺、QR 與介面（`APP/src/admin.js`、`APP/src/scanner.js`、`APP/assets/css/style.css`）**：
+  - 防窺模式下點擊假面空槽顯示空置提示，討伐異獸彈窗與結果隱藏真實戰力與勝率。
+  - `launchSoloTestFromAdmin()` 重置 `gameOver` 與 `altarBroken`，局終後切換單人測試不再鎖死。
+  - 總控台直輸職業人數與「全部歸零」統一同步 `totalPlayers === 0` 狀態至下拉選單與監控頁。
+  - `VALID_QR_TOKENS` 改以 `Set` 去重，修復 `KUNLUN_EXPLORE` 與 `KUNLUN_BEAST` 模板比對失效；`decodeQrFromImageFile` 改為等比例置中繪製，避免長方形相片拉伸變形。
+  - 掃碼快速報到維持「真實姓名必填」檢核。
+  - 主畫面冷卻秒數每秒自動倒數更新，新增 `.btn:disabled` 樣式與 `.admin-scroll-list` 行動版單層捲動／不壓扁排版。
+
 ## [V1.5.1] — 2026-12-16
 
 **全檢修復版。** 依實機瀏覽器測試報告與靜態審查完成 13 項 Bug 與 5 項靜態問題修復：

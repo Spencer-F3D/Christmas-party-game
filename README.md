@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.5.1
+# 《崑崙迷陣：長生劫》V1.5.2
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -348,6 +348,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.5.1**（全檢修復版）· 2026-12-16
-修復 V1.5.0 實機測試 13 項 Bug 與 5 項靜態審查問題（單人測試切角、RESET 返大廳、皇帝虎符輸入欄、防窺完整遮罩、局終鎖定、跨房清理、候陣目標過濾、RWD、MQTT 空訊息清座、快照補全 `roomMeta`、MinGit SHA-256 校驗等；詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
+**V1.5.2**（全檢深修版）· 2026-12-16
+依 V1.5.1 測試報告核實並修復 19 項 Bug 與 2 項部分確認缺陷（皇帝掃碼虎符徵召、太醫留空自療、行囊神兵屬性保留、龍影假面防刷血、破碑同步與底牌保留、同職開新局重置、事件去重與金鐘阻擋、HTML/XSS 跳脫、防窺遮罩、局終切單人測試、候陣返大廳與歸零同步、QR 令牌去重與相片等比例縮放、冷卻倒數與行動版排版等；詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
