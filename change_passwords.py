@@ -96,24 +96,6 @@ def write_new(values: dict) -> None:
     SECRETS.write_text(src, encoding="utf-8", newline="\n")
 
 
-def replace_in_doc(path: Path, old: dict, new: dict) -> int:
-    """把文件裡出現的舊密碼全部換成新密碼，回傳替換次數。"""
-    if not path.exists():
-        return 0
-    text = path.read_text(encoding="utf-8")
-    n = 0
-    for name in ITEMS:
-        o, v = old[name], new[name]
-        if o and o != v:
-            c = text.count(o)
-            if c:
-                text = text.replace(o, v)
-                n += c
-    if n:
-        path.write_text(text, encoding="utf-8", newline="\n")
-    return n
-
-
 def random_value(name: str) -> str:
     """隨機生成：真言固定 6 位數字；其餘 10 碼英數（去掉易混淆字元）。"""
     if name == "ALTAR_MANTRA":
@@ -171,14 +153,12 @@ def main() -> int:
         return 0
 
     write_new(new)
-    doc_hits = replace_in_doc(README, old, new) + replace_in_doc(TECH, old, new)
 
     print("\n✅ 更新完成：")
     for name, (flag, desc, _v) in ITEMS.items():
         mark = "✎" if name in changed else " "
         print(f"  {mark} {desc}: {new[name]}")
-    print(f"\n  secrets.js 已更新（main.js / game.js 由 import 自動生效）。")
-    print(f"  文件同步替換 {doc_hits} 處（README.md / dev/README-技術.md）。")
+    print("\n  secrets.js 已更新（main.js / game.js 由 import 自動生效，文件不再寫死密碼）。")
     print("\n下一步（讓線上版生效）：")
     print("  git add -A && git commit -m '更換密碼' && git push")
     print("  → GitHub Pages 約 30 秒後自動重新部署。")

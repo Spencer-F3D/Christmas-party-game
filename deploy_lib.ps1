@@ -13,6 +13,13 @@ function Ensure-Git {
             Write-Host "第一次使用：正在下載 Git 工具（約 50MB，只需一次）…"
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+            $expectedSha256 = 'e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28'
+            $actualSha256 = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha256 -ne $expectedSha256) {
+                Remove-Item $zip -Force -ErrorAction SilentlyContinue
+                Write-Host "[!] MinGit 壓縮檔 SHA-256 校驗失敗（預期 $expectedSha256，實際 $actualSha256）。" -ForegroundColor Red
+                return $false
+            }
             Expand-Archive -Path $zip -DestinationPath (Join-Path $tools 'MinGit') -Force
             Remove-Item $zip -Force
         } catch {

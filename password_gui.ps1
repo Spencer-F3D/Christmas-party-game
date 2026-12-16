@@ -34,15 +34,6 @@ function Write-Secrets {
         $src = $src -replace ("export const {0} = '[^']*';" -f [regex]::Escape($n)), ("export const {0} = '{1}';" -f $n, $safe)
     }
     [System.IO.File]::WriteAllText($secretsPath, $src, (New-Object System.Text.UTF8Encoding($false)))
-    foreach ($doc in @((Join-Path $root 'README.md'), (Join-Path $root 'dev\README-技術.md'))) {
-        if (Test-Path $doc) {
-            $t = Get-Content $doc -Raw -Encoding UTF8
-            foreach ($n in 'ADMIN_PASSWORD','CHEAT_SCAN_PASSWORD','ALTAR_MANTRA') {
-                if ($Old[$n] -and $Old[$n] -ne $Values[$n]) { $t = $t.Replace($Old[$n], $Values[$n]) }
-            }
-            [System.IO.File]::WriteAllText($doc, $t, (New-Object System.Text.UTF8Encoding($false)))
-        }
-    }
 }
 
 function New-Random {
