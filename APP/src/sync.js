@@ -176,6 +176,10 @@ async function connectBroker() {
         reconnectAttempt = 0;
 
         c.onPublish((topic, payload) => {
+          if (payload === '' || payload == null) {
+            handleEmptyPayload(topic);
+            return;
+          }
           try { handleIncoming(topic, JSON.parse(payload)); } catch (_) {}
         });
         c.onClose(() => {
@@ -283,10 +287,11 @@ function handleSnapshotRequest(msg) {
     dealStamp: stamp,
     bloodMoon: appState.bloodMoon,
     announcement: appState.announcement || '',
+    roomMeta: snapshotRoomMeta(),
     updatedAt: Date.now(),
     seq: roomPublishSeq,
     replyTo: msg.clientId
-  }), { retain: true });
+  }), { retain: false });
 }
 
 function initLocalChannel() {
@@ -341,7 +346,11 @@ export async function subscribeToRoom(roomCode) {
     bestDealStamp = 0;
     appState.dealStamp = 0;
     appState.seatAssignments = {};
+    appState.fixedAssignments = {};
+    appState.isSoloTestActive = false;
+    appState.bloodMoon = false;
     appState.announcement = '';
+    applyRoomDocData({ announcement: '', bloodMoon: false });
     // V1.4.2（問題 A）：勝負與破陣紀錄只屬於舊房間那一局，換房必須一併清掉。
     // 隨後的 applyLocalFallbackDeal() 也會再呼叫 resetRoundState()，這裡先清
     // 是因為下面 roomMeta 合併／發布的流程在發牌前就可能把 roomMeta 推出去。
@@ -394,6 +403,19 @@ function ensureRoomDocPublished() {
       settleRoomProbe(appState.roomExistsRemote);
     }, 1200);
   }, 2000);
+}
+
+function handleEmptyPayload(topic) {
+  const t = getRoomTopics();
+  if (!topic || !topic.startsWith(t.playerPrefix)) return;
+  const seatCode = topic.slice(t.playerPrefix.length);
+  if (!seatCode || seatCode.includes('/')) return;
+  if (appState.remotePlayers[seatCode]) {
+    delete appState.remotePlayers[seatCode];
+    updateRoomStatusBanner();
+    populateSeatDropdown();
+    refreshAdminMonitorIfOpen();
+  }
 }
 
 function handleIncoming(topic, msg) {
@@ -461,7 +483,7 @@ export function updateRoomStatusBanner() {
     roomTag = '（自由入陣中）';
   }
   const waitHint = (!dealt && !appState.isAdmin)
-    ? `<span style="font-size:0.72rem;color:#fbbf24;">⏳ 主持人發牌後才能報到入座</span>`
+    ? `<span style="font-size:0.72rem;color:#fbbf24;">⏳ 尚未發牌：可先登記進入候陣營地，發牌後自動入座</span>`
     : '';
   box.innerHTML = `
     <span>房間：<strong style="color:var(--gold-light);">${appState.roomId}</strong> <span style="font-size:0.72rem;">${roomTag}</span></span>
@@ -514,7 +536,11 @@ export function applyRoomDocData(data) {
     appState.bloodMoon = data.bloodMoon;
     document.body.classList.toggle('blood-moon', appState.bloodMoon);
     const pill = document.getElementById('phasePill');
-    if (pill) pill.textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
+    if (pill) {
+      pill.textContent = appState.gameOver
+        ? (appState.gameOver.faction === 'good' ? '🏆 忠良獲勝・局終' : '💀 邪教獲勝・局終')
+        : (appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期');
+    }
   }
   if (data.announcement !== undefined) {
     appState.announcement = data.announcement;
@@ -572,6 +598,8 @@ export function applyRoomDocData(data) {
     if (data.roomMeta.gameOver && !appState.gameOver) {
       appState.gameOver = data.roomMeta.gameOver;
       const go = appState.gameOver;
+      const pill = document.getElementById('phasePill');
+      if (pill) pill.textContent = go.faction === 'good' ? '🏆 忠良獲勝・局終' : '💀 邪教獲勝・局終';
       const banner = go.faction === 'good'
         ? '🏆 長生陣破！忠良陣營勝利——天子與眾忠良成功生還。'
         : '💀 天子殞命！邪教陣營奪取長生陣大權——本局結束。';
@@ -652,22 +680,21 @@ function mergeRoomMetaPerKey(local, remote) {
  * 原本只存在記憶體，頁面重整就歸零，玩家得重掃殘碑重答題；
  * 掛上 roomMeta 後隨 retained 房間文件走，重整可還原。
  */
-function sanitizeRoomMeta() {
-  appState.roomMeta.metaSeq = (appState.roomMeta.metaSeq || 0) + 1;
+function snapshotRoomMeta() {
   return {
     guardLinks: appState.roomMeta.guardLinks || {},
     siteTraps: appState.roomMeta.siteTraps || {},
     beastHuntLog: (appState.roomMeta.beastHuntLog || []).slice(0, 30),
     puzzlesSolved: appState.puzzlesSolved || { 1: false, 2: false, 3: false, 4: false },
-    // 勝負結果是「這個房間」的全場共識，必須隨房間文件走：
-    // 否則只有達成勝利的那一台裝置知道結束了，其他裝置照樣繼續玩，
-    // 後進場或重整整頁的人更是完全看不到結果。兩者都是單向旗標
-    // （gameOver 由 null 變物件、altarBroken 由 false 變 true），
-    // 採納端只做「有就採用」的 OR 合併，不會回退。
     altarBroken: !!appState.altarBroken,
     gameOver: appState.gameOver || null,
-    metaSeq: appState.roomMeta.metaSeq
+    metaSeq: appState.roomMeta.metaSeq || 0
   };
+}
+
+function sanitizeRoomMeta() {
+  appState.roomMeta.metaSeq = (appState.roomMeta.metaSeq || 0) + 1;
+  return snapshotRoomMeta();
 }
 
 /**
@@ -933,6 +960,7 @@ export function schedulePlayerStateSync(immediate = false) {
       equipCount,
       debuffs: p.debuffs,
       disguiseMode: appState.disguiseMode,
+      soloTest: !!p.soloTest,
       dragonMaskEquipped: Object.values(p.equipment || {}).some(eq => eq && eq.id === 'ITEM_DRAGON_MASK'),
       // 龍影假面會把 maxHp 實體 +3（見 game.js onDragonMaskEquipped），但心跳過去
       // 只送 dragonMaskEquipped 旗標、不送「+3 是否已套用」，於是換裝置或重新載入後
@@ -983,8 +1011,11 @@ export async function sendAdminPlayerAction(seatCode, cmdType) {
     if (appState.player && appState.player.seatCode === seatCode) {
       appState.player = null;
       appState.waitingSeat = null;
+      appState.isSoloTestActive = false;
+      switchExclusiveView('lobbyView');
     } else if (appState.waitingSeat && appState.waitingSeat.seatCode === seatCode) {
       appState.waitingSeat = null;
+      switchExclusiveView('lobbyView');
     }
     if (localChannel) localChannel.postMessage({ type: 'PLAYER_RESET', roomCode: appState.roomId, seatCode });
     if (client) {

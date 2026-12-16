@@ -1,5 +1,5 @@
 import { appState } from './state.js';
-import { SITE_STATIONS, HINT_QR_LIST, VALID_QR_TOKENS, MAX_PLAYERS } from './data.js';
+import { SITE_STATIONS, HINT_QR_LIST, LEGACY_SITE_ALIAS_MAP, VALID_QR_TOKENS, MAX_PLAYERS } from './data.js';
 import { showToast, openModal, closeModal } from './ui.js';
 import { decodeByteModeFromMatrix, getTokenPatterns } from './qr.js';
 import { checkinPlayer, handleExploreSite, handleHerbValleySite, openMerchantModal,
@@ -583,37 +583,24 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
     return;
   }
 
-  // 場地站點：先判定是否踩到千機魔匠的陷阱，再走原本的站點流程。
-  const station = SITE_STATIONS.find(st => st.code === code);
+  // 場地站點：先將舊碼正規化，判定是否踩到千機魔匠的陷阱，再走原本的站點流程。
+  const canonicalSite = LEGACY_SITE_ALIAS_MAP[code] || code;
+  const station = SITE_STATIONS.find(st => st.code === canonicalSite);
   if (station) {
-    appState.scannedSiteCode = code;
-    // L5: triggerSiteTrapIfArmed 是 async（內部 await applyDamage 後才開陷阱彈窗），
-    // 之前沒 await，站點彈窗（探索／行商／考題等）會立刻蓋掉還沒彈出來的陷阱彈窗，
-    // 玩家根本不知道自己踩了陷阱。等陷阱流程（含傷害結算與彈窗）走完再開站點彈窗。
-    const trapped = await triggerSiteTrapIfArmed(code, station.name);
-    // H5 補丁（review-high #3）：trapped=true 時 trap 流程已開出陷阱傷害彈窗，
-    // 若不 return 會落到下面 L595 的站點分支，openModal 是單一容器、後開蓋前開，
-    // 陷阱彈窗會被站點彈窗立刻覆蓋（L5 修復目標半失效）——踩中陷阱就終止。
+    appState.scannedSiteCode = canonicalSite;
+    const trapped = await triggerSiteTrapIfArmed(canonicalSite, station.name);
     if (trapped) return;
-    // H5 修復：全站沒有任何入口會生成 data-action="plant-trap"，千機魔匠的
-    // 【天羅地網】根本埋不出去（main.js 的 plant-trap 分支是死代碼）。在此補上
-    // 入口：千機魔匠掃到站點碼時先開「埋設陷阱」確認彈窗，按下後走 plant-trap
-    // 分支呼叫 plantTrapAtSite（冷卻 90s 已在該函數內處理）。每站點同時只允許
-    // 一個陷阱（siteTraps 以站點碼為 key、單陷阱結構，被觸發即清除），已有陷阱
-    // 時不顯示入口，避免覆蓋他人預埋的機關。
     if (appState.player && appState.player.roleId === 'ROLE_TRAPSMITH'
-        && !appState.roomMeta?.siteTraps?.[code]) {
+        && !appState.roomMeta?.siteTraps?.[canonicalSite]) {
       const enterDirect = () => {
-        switch (code) {
+        switch (canonicalSite) {
           case 'SITE_HERB_VALLEY': return handleHerbValleySite();
           case 'KUNLUN_EXPLORE': return handleExploreSite();
-          case 'SITE_MERCHANT':
-          case 'KUNLUN_MERCHANT': return openMerchantModal();
+          case 'SITE_MERCHANT': return openMerchantModal();
           case 'KUNLUN_BEAST': return openBeastHuntModal();
-          case 'SITE_ALTAR':
-          case 'KUNLUN_ALTAR': return openAltarBreakModal();
+          case 'SITE_ALTAR': return openAltarBreakModal();
           default: {
-            const st = /^SITE_STELE_([1-4])$/.exec(code) || /^KUNLUN_PUZZLE_([1-4])$/.exec(code);
+            const st = /^SITE_STELE_([1-4])$/.exec(canonicalSite);
             if (st) return unlockSteleByScan(parseInt(st[1], 10));
             closeModal();
           }
@@ -624,7 +611,7 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
         <p>你已抵達 <strong>${station.name}</strong>。要在此站點埋設【天羅地網】機關陷阱嗎？</p>
         <p style="font-size:0.8rem; color:var(--text-muted);">埋設後進入 90 秒冷卻；非逆黨玩家掃描此站點將觸發並承受 2 點傷害，觸發一次後陷阱即失效。每個站點同時只能存在一個陷阱。</p>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-          <button type="button" class="btn btn-gold" data-action="plant-trap" data-site="${code}">
+          <button type="button" class="btn btn-gold" data-action="plant-trap" data-site="${canonicalSite}">
             ⚙️ 在 ${station.name} 埋設陷阱
           </button>
           <button type="button" class="btn btn-dark" data-action="enter-site-direct">🚪 不埋設，直接進入站點</button>

@@ -66,12 +66,15 @@ export function openAdminConsoleModal(tabOverride = null) {
     }).join('');
 
     const totalValid = stats.total >= MIN_PLAYERS && stats.total <= MAX_PLAYERS;
-    const bindingPreview = Array.from({ length: appState.totalPlayers || 0 }, (_, i) => {
-      const num = String(i + 1).padStart(2, '0');
-      const code = `PLAYER_${num}`;
-      const rObj = ROLES[appState.seatAssignments[code]] || ROLES.ROLE_MILITIA;
-      return `<div style="font-size:0.76rem; padding:2px 0;">#${num} → <strong>${rObj.icon} ${rObj.name}</strong></div>`;
-    }).join('');
+    const hasAssignments = Object.keys(appState.seatAssignments || {}).length > 0;
+    const bindingPreview = !hasAssignments
+      ? '<div style="grid-column:span 2; font-size:0.78rem; color:var(--text-muted); text-align:center; padding:6px 0;">尚未分配任何底牌（請先配置人數或套用預設）</div>'
+      : Array.from({ length: appState.totalPlayers || 0 }, (_, i) => {
+          const num = String(i + 1).padStart(2, '0');
+          const code = `PLAYER_${num}`;
+          const rObj = ROLES[appState.seatAssignments[code]] || ROLES.ROLE_MILITIA;
+          return `<div style="font-size:0.76rem; padding:2px 0;">#${num} → <strong>${rObj.icon} ${rObj.name}</strong></div>`;
+        }).join('');
 
     bodySection = `
       <div style="background:var(--bg-input); border:1px solid var(--border-gold); border-radius:10px; padding:10px; margin-bottom:10px; font-size:0.82rem;">
@@ -259,7 +262,7 @@ export function openAdminConsoleModal(tabOverride = null) {
     bodySection = `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
         <button type="button" class="btn btn-gold btn-sm" data-action="open-print-player-qr">🖨️ 40人背號QR分頁列印</button>
-        <button type="button" class="btn btn-gold btn-sm" data-action="open-print-site-qr">🖨️ 7場地站點海報列印</button>
+        <button type="button" class="btn btn-gold btn-sm" data-action="open-print-site-qr">🖨️ 9場地站點海報列印</button>
         <button type="button" class="btn btn-gold btn-sm" data-action="open-print-hint-qr">🖨️ 4張提示碑文海報列印</button>
         <button type="button" class="btn btn-evil btn-sm" data-action="toggle-blood-moon">
           🌕 ${appState.bloodMoon ? '關閉血月降臨' : '開啟血月降臨'}
@@ -356,7 +359,10 @@ export function launchSoloTestFromAdmin() {
   // 會直接蓋掉對方的角色與同步狀態。啟動前先檢查 90 秒內有活動的真人，有就警告並拒絕；
   // 無人或很久沒活動（殘影）才照舊放行。
   const soloRemote = appState.remotePlayers['PLAYER_01'];
-  if (soloRemote && soloRemote.lastSeen && (Date.now() - soloRemote.lastSeen) < 90000) {
+  const isSelfOrSolo = (appState.player && appState.player.seatCode === 'PLAYER_01')
+    || (soloRemote && soloRemote.soloTest)
+    || appState.isSoloTestActive;
+  if (soloRemote && soloRemote.lastSeen && (Date.now() - soloRemote.lastSeen) < 90000 && !isSelfOrSolo) {
     showToast(`⚠️ 背號 #01 目前有真人使用（${Math.round((Date.now() - soloRemote.lastSeen) / 1000)} 秒前活動）`);
     return;
   }
@@ -379,6 +385,7 @@ export function launchSoloTestFromAdmin() {
     seatCode: 'PLAYER_01',
     seatNum: '01',
     name: '總控測試官',
+    soloTest: true,
     roleId: role.id,
     hp: soloMaxHp,
     maxHp: soloMaxHp,
@@ -397,6 +404,11 @@ export function launchSoloTestFromAdmin() {
     inventory: soloInv
   };
 
+  appState.isSoloTestActive = true;
+  appState.scannedTargetNum = null;
+  appState.scannedSiteCode = null;
+  appState.lastExploreTime = 0;
+  appState.lastBeastTime = 0;
   appState.disguiseMode = false;
   appState.logs = [];
   pushLog(`🧪 主持人啟動單人測試／切角模式（角色：【${role.name}】，滿資源已載入）。`);
@@ -446,6 +458,10 @@ export function renderPrintPlayerQrPages(rangeOverride = null) {
 }
 
 export function renderPrintSiteQrPage() {
+  const titleEl = document.getElementById('printSiteQrTitle');
+  const subEl = document.getElementById('printSiteQrSubtitle');
+  if (titleEl) titleEl.textContent = '🖨️ 9 個實境場地站點標準 QR 碼雙欄海報列印頁';
+  if (subEl) subEl.textContent = 'ISO/IEC 18004 標準 QR 碼・包含陣眼祭壇、四象殘碑（1～4）、黑市行商、神農秘谷、秘境探索與異獸巢穴';
   const container = document.getElementById('printSiteQrContent');
   container.innerHTML = SITE_STATIONS.map(s => `
     <div class="site-qr-card">
@@ -465,6 +481,10 @@ export function renderPrintSiteQrPage() {
 }
 
 export function renderPrintHintQrPage() {
+  const titleEl = document.getElementById('printSiteQrTitle');
+  const subEl = document.getElementById('printSiteQrSubtitle');
+  if (titleEl) titleEl.textContent = '🖨️ 4 張四象殘碑提示碑文標準 QR 碼海報列印頁';
+  if (subEl) subEl.textContent = 'ISO/IEC 18004 標準 QR 碼・張貼於場地各處供玩家掃碼取得破題線索（HINT_STELE_1～4）';
   const container = document.getElementById('printSiteQrContent');
   container.innerHTML = HINT_QR_LIST.map(h => `
     <div class="site-qr-card">

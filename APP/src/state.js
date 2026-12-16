@@ -18,6 +18,7 @@ export const appState = {
   roomProbePending: true,
   playerQrRange: 'all',
   isAdmin: false,
+  isSoloTestActive: false,
   adminActiveTab: 'roles',
   monitorFilter: 'all',
   cheatScanUnlocked: false,

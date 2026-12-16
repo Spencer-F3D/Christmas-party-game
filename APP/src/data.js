@@ -140,7 +140,9 @@ export const SITE_STATIONS = [
   { code: 'SITE_STELE_3', name: '南方朱雀殘碑', sub: '掃碼解鎖朱雀碑謎題・拓印第三位秘數' },
   { code: 'SITE_STELE_4', name: '北方玄武殘碑', sub: '掃碼解鎖玄武碑謎題・拓印第四位秘數' },
   { code: 'SITE_MERCHANT', name: '迷陣黑市行商驛站', sub: '掃碼接頭黑市行商・買賣神兵丹藥（裝備道具 70% 回收）' },
-  { code: 'SITE_HERB_VALLEY', name: '百草神農秘谷', sub: '採集崑崙靈草與異域毒蟲・搜尋秘境銀兩（冷卻30秒）' }
+  { code: 'SITE_HERB_VALLEY', name: '百草神農秘谷', sub: '採集崑崙靈草與異域毒蟲・搜尋秘境銀兩（冷卻30秒）' },
+  { code: 'KUNLUN_EXPLORE', name: '崑崙秘境探索點', sub: '隨機採集靈草／毒蟲／尋獲銀兩／遭遇異獸（冷卻30秒）' },
+  { code: 'KUNLUN_BEAST', name: '異獸巢穴・討伐祭場', sub: '討伐玄甲青銅傀／赤炎狂暴山魈／太古崑崙窮奇（冷卻180秒）' }
 ];
 
 export const HUNT_COOLDOWN_SEC = 180;
@@ -260,6 +262,15 @@ export const SHOP_CATALOG = [
   { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 32, desc: '【隨身道具】防禦力 +1，溫養經脈。' },
   { id: 'dragon_compass', name: '尋龍羅盤', category: 'trinket', atk: 1, def: 0, price: 32, desc: '【隨身道具】攻擊力 +1，鎖定破綻。' }
 ];
+
+export const LEGACY_SITE_ALIAS_MAP = {
+  KUNLUN_MERCHANT: 'SITE_MERCHANT',
+  KUNLUN_ALTAR: 'SITE_ALTAR',
+  KUNLUN_PUZZLE_1: 'SITE_STELE_1',
+  KUNLUN_PUZZLE_2: 'SITE_STELE_2',
+  KUNLUN_PUZZLE_3: 'SITE_STELE_3',
+  KUNLUN_PUZZLE_4: 'SITE_STELE_4'
+};
 
 export const LEGACY_SITE_CODES = [
   'KUNLUN_EXPLORE', 'KUNLUN_MERCHANT', 'KUNLUN_BEAST',

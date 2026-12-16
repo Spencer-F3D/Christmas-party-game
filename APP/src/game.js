@@ -120,6 +120,8 @@ export function dealRolesAuthoritative() {
 
   appState.seatAssignments = assignments;
   appState.totalPlayers = count;
+  appState.announcement = '';
+  applyRoomDocData({ announcement: '' });
   // V1.4.2：發牌＝開新局，清掉上一局勝負與破陣紀錄（問題 A）。
   resetRoundState();
   populateSeatDropdown();
@@ -212,16 +214,45 @@ function syncPlayerRoleWithAssignment() {
   p.talent = talent;
   p.maxHp = maxHp;
   p.hp = maxHp;
+  p.debuffs = [];
   // 換職業等於換一局：技能冷卻與護體金鐘一併歸零，避免舊職業的冷卻卡住新技能。
   p.skillCooldownEnd = 0;
   p.emperorUsedCount = 0;
   p.imperialShieldUntil = 0;
 
-  if (role.id === 'ROLE_FANGSHI' && !p.inventory.some(it => it.id === 'altar_core')) {
+  // STATIC-03：清理舊職業專屬物品與龍影假面狀態，並補發新職業起始道具
+  if (role.id !== 'ROLE_FANGSHI') {
+    p.inventory = (p.inventory || []).filter(it => it.id !== 'altar_core');
+  } else if (!p.inventory.some(it => it.id === 'altar_core')) {
     p.inventory.push({
       id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key',
-      price: 0, qty: 1, desc: '破除八門長生陣不可或缺的核心法器！'
+      price: 0, qty: 1, untradeable: true, desc: '破除八門長生陣不可或缺的核心法器！'
     });
+  }
+
+  if (role.id !== 'ROLE_XUANJIA') {
+    p.inventory = (p.inventory || []).filter(it => it.id !== 'ITEM_DRAGON_MASK');
+    if (p.equipment) {
+      if (p.equipment.trinket1?.id === 'ITEM_DRAGON_MASK') p.equipment.trinket1 = null;
+      if (p.equipment.trinket2?.id === 'ITEM_DRAGON_MASK') p.equipment.trinket2 = null;
+    }
+    p.maskHpBonusApplied = false;
+  } else {
+    const hasMaskInBag = (p.inventory || []).some(it => it.id === 'ITEM_DRAGON_MASK');
+    const hasMaskEq = p.equipment && (p.equipment.trinket1?.id === 'ITEM_DRAGON_MASK' || p.equipment.trinket2?.id === 'ITEM_DRAGON_MASK');
+    if (!hasMaskInBag && !hasMaskEq) {
+      p.inventory.push({ ...DRAGON_MASK_ITEM, qty: 1 });
+    }
+  }
+
+  if (role.id === 'ROLE_HERBALIST') {
+    const herb = (p.inventory || []).find(it => it.id === 'herb');
+    if (!herb) p.inventory.push({ id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: 2, desc: '煉藥材料（行商固定回收 12G）。' });
+    else if (herb.qty < 2) herb.qty = 2;
+  } else if (role.id === 'ROLE_POISON_LORD') {
+    const venom = (p.inventory || []).find(it => it.id === 'venom');
+    if (!venom) p.inventory.push({ id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 2, desc: '煉毒／解毒材料（行商固定回收 16G）。' });
+    else if (venom.qty < 2) venom.qty = 2;
   }
   pushLog(`🔄 主持人已重新發牌，你的身分更新為「${role.name}」。`);
   // L13：toast 帶上「舊→新」，讓重連後的強制換身有預警、可追溯，
@@ -331,20 +362,6 @@ export function checkinPlayer(seatCodeOverride = null) {
     subscribeToRoom(roomInput);
   }
 
-  // V1.3.0「等待開局」擋門：主持人還沒發牌前，玩家不能先領身分。
-  // 原因：種子牌只是「房號＋配置」推導的備援共識，不是主持人定的權威牌；
-  // 玩家提早領牌，等主持人真正發牌後身分會被整份覆蓋，等於白報一輪，
-  // 而且座位表會先出現一堆假報到，主持人無法判斷誰真的到了。
-  // V1.3.1 改良：不再把玩家彈回大廳，而是先登記報到（進入 remotePlayers 同步）、
-  // 然後送進「候陣營地」中繼頁。權威牌一到（isDealAuthoritative 翻正），
-  // 由 enterGameFromWaiting() 自動轉入主遊戲畫面並正式領牌。
-  // 豁免：管理員（主持人配置／單人測試走 launchSoloTestFromAdmin，本就繞開）、
-  //       以及純離線單機局（isDealAuthoritative 對離線一律放行）。
-  if (!appState.isAdmin && !isDealAuthoritative()) {
-    enterWaitingCamp(seatCodeOverride);
-    return;
-  }
-
   const seatCode = seatCodeOverride || document.getElementById('lobbySeatSelect')?.value || 'PLAYER_01';
   const rawName = (document.getElementById('lobbyNameInput')?.value || '').trim();
   const seatNum = seatCode.split('_')[1];
@@ -352,6 +369,11 @@ export function checkinPlayer(seatCodeOverride = null) {
   if (!rawName && !seatCodeOverride) {
     showToast('⚠️ 請先輸入你的真實姓名！');
     document.getElementById('lobbyNameInput')?.focus();
+    return;
+  }
+
+  if (!appState.isAdmin && !isDealAuthoritative()) {
+    enterWaitingCamp(seatCodeOverride);
     return;
   }
 
@@ -493,16 +515,49 @@ export function effectiveMaxHp(playerObj = appState.player) {
  * 兩條路徑都會把新局的 roomMeta（帶空 gameOver／altarBroken）發布出去，
  * 讓 retained 房間文件的舊局殘留被覆寫。
  */
+export function isActiveTargetPlayer(targetData) {
+  return Boolean(targetData && targetData.roleId && !targetData.waiting);
+}
+
+export function getItemSellPrice(item, playerObj = appState.player) {
+  if (!item || item.untradeable || item.id === 'ITEM_DRAGON_MASK' || item.id === 'altar_core') {
+    return null;
+  }
+  const isEloquent = hasTalent(playerObj, 'TALENT_ELOQUENT');
+  if (item.id === 'herb') return isEloquent ? 15 : 12;
+  if (item.id === 'venom') return isEloquent ? 20 : 16;
+  const sellRate = isEloquent ? 0.9 : 0.7;
+  return Math.max(5, Math.round((item.price || 20) * sellRate));
+}
+
+export function guardGameNotOver() {
+  if (!appState.gameOver) return false;
+  const winner = appState.gameOver.faction === 'good' ? '忠良陣營' : '邪教陣營';
+  showToast(`🏁 本局已結束（${winner}獲勝），請由主持人重新發牌開新局`);
+  return true;
+}
+
 export function resetRoundState() {
   appState.gameOver = null;
   appState.altarBroken = false;
+  appState.scannedTargetNum = null;
+  appState.scannedSiteCode = null;
+  appState.pendingSiteEnter = null;
+  appState.lastExploreTime = 0;
+  appState.lastBeastTime = 0;
   appState.stelesUnlocked = { 1: false, 2: false, 3: false, 4: false };
   appState.steleHintsFound = { 1: false, 2: false, 3: false, 4: false };
   appState.puzzlesSolved = { 1: false, 2: false, 3: false, 4: false };
-  if (appState.roomMeta) {
-    appState.roomMeta.gameOver = null;
-    appState.roomMeta.altarBroken = false;
-  }
+  appState.roomMeta = {
+    guardLinks: {},
+    siteTraps: {},
+    beastHuntLog: [],
+    altarBroken: false,
+    gameOver: null,
+    metaSeq: 0
+  };
+  const pill = document.getElementById('phasePill');
+  if (pill) pill.textContent = appState.bloodMoon ? '🌕 血月決戰期' : '迷陣探索期';
 }
 
 export function declareVictory(faction, reason) {
@@ -512,6 +567,8 @@ export function declareVictory(faction, reason) {
   const banner = faction === 'good'
     ? '🏆 長生陣破！忠良陣營勝利——天子與眾忠良成功生還。'
     : '💀 天子殞命！邪教陣營奪取長生陣大權——本局結束。';
+  const pill = document.getElementById('phasePill');
+  if (pill) pill.textContent = faction === 'good' ? '🏆 忠良獲勝・局終' : '💀 邪教獲勝・局終';
   appState.announcement = banner;
   applyRoomDocData({ announcement: banner });
   pushLog(banner);
@@ -660,6 +717,7 @@ export function skillCooldownLabel(p = appState.player) {
 
 /** 玩家面板「施展技能」入口：皇帝開詔令選單，其餘走目標選單。 */
 export function openRoleSkillModal() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p) return;
   const role = ROLES[p.roleId];
@@ -674,10 +732,17 @@ export function openRoleSkillModal() {
     ? `<span style="color:#fca5a5; font-weight:700;">冷卻中，尚需 ${remain} 秒</span>`
     : '<span style="color:#86efac; font-weight:700;">可施展</span>';
 
+  const maxNum = appState.totalPlayers || 20;
+  const prefillNum = appState.scannedTargetNum || '';
+
   if (p.roleId === 'ROLE_EMPEROR') {
     openModal('👑【天子詔令】', `
       <p style="font-size:0.86rem; color:var(--text-muted);">${role.passive}</p>
       <p style="font-size:0.84rem;">目前狀態：${remainTag}　剩餘次數：<strong>${2 - (p.emperorUsedCount || 0)}</strong> / 2</p>
+      <div style="margin:10px 0;">
+        <label class="field-label" for="skillTargetInput">虎符徵召目標背號（1 ～ ${maxNum}；發動天威震懾免填）</label>
+        <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="例如 7（僅虎符徵召需填）" />
+      </div>
       <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
         <button type="button" class="btn btn-good" data-action="emperor-summon">🤝 虎符徵召（與忠臣同回 2 血並淨化異常）</button>
         <button type="button" class="btn btn-gold" data-action="emperor-shield">🛡️ 天威震懾（180s 護體金鐘・免疫下一次攻擊）</button>
@@ -696,7 +761,6 @@ export function openRoleSkillModal() {
   }
 
   const targetType = role.targetType || 'target';
-  const maxNum = appState.totalPlayers || 20;
 
   // 自我增益類（民兵／百草先生）不需要目標，直接給按鈕，避免玩家誤以為要指定別人。
   if (targetType === 'self') {
@@ -718,7 +782,7 @@ export function openRoleSkillModal() {
       <p style="font-size:0.84rem;">目前狀態：${remainTag}</p>
       <div style="margin:12px 0;">
         <label class="field-label" for="skillTargetInput">目標背號（1 ～ ${maxNum}，留空＝對自己施展）</label>
-        <input type="number" id="skillTargetInput" min="1" max="${maxNum}" placeholder="留空即自療" />
+        <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="留空即自療" />
       </div>
       <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual">
         ⚡ 施展【${role.skillName}】
@@ -732,7 +796,7 @@ export function openRoleSkillModal() {
     <p style="font-size:0.84rem;">目前狀態：${remainTag}</p>
     <div style="margin:12px 0;">
       <label class="field-label" for="skillTargetInput">目標背號（1 ～ ${maxNum}）</label>
-      <input type="number" id="skillTargetInput" min="1" max="${maxNum}" placeholder="例如 7" />
+      <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="例如 7" />
     </div>
     <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual">
       ⚡ 施展【${role.skillName}】
@@ -748,6 +812,7 @@ export function openRoleSkillModal() {
  * 連 processActionDebuffTick 的負面狀態結算也一併跳過，語意最乾淨。
  */
 export async function executeRoleSkill(presetTargetNum = null) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   // L7: 倒地（hp 歸 0）狀態不能施展技能——技能是主動行動，倒地只能等主持人補血或解毒。
   if (!p || p.hp <= 0) {
@@ -800,11 +865,14 @@ export async function executeRoleSkill(presetTargetNum = null) {
   // 附帶效果：也不會再有「對不存在的 seat 寫 patch」的殘影入口（M2 的根源）。
   // 範圍限制：targetType 為 target 的技能（含刺客／巡城尉／五毒等傷害技）；
   // ally_or_self 在沒填背號時 targetData 是自己（本機 player 一定存在），不會誤擋。
-  if (targetType !== 'self' && !(targetType === 'ally_or_self' && !hasTarget) && !targetData) {
-    openModal(sk('🌫️ 目標未報到'),
-      sk(`<p>#${targetNum} 號玩家尚未報到或已不在線，【${role.skillName}】無法鎖定氣息。</p>
-       <p style="font-size:0.8rem; color:var(--text-muted);">本次施展未消耗冷卻，請確認目標背號後再試。</p>`));
-    pushLog(`🌫️【${role.skillName}】目標 #${targetNum} 號未報到或不在線，技能未施展（冷卻未消耗）。`);
+  if (targetType !== 'self' && !(targetType === 'ally_or_self' && !hasTarget) && !isActiveTargetPlayer(targetData)) {
+    const reasonText = targetData?.waiting
+      ? `#${targetNum} 號玩家仍在候陣營地等待發牌，尚未正式領牌進場`
+      : `#${targetNum} 號玩家尚未報到或已不在線`;
+    openModal(sk('🌫️ 目標無法鎖定'),
+      sk(`<p>${reasonText}，【${role.skillName}】無法鎖定氣息。</p>
+       <p style="font-size:0.8rem; color:var(--text-muted);">本次施展未消耗冷卻，請確認目標狀態後再試。</p>`));
+    pushLog(`🌫️【${role.skillName}】目標 #${targetNum} 號尚未進場或不在線，技能未施展（冷卻未消耗）。`);
     return;
   }
 
@@ -1068,6 +1136,7 @@ export function executeNightingaleSteal(targetNum, targetSc = `PLAYER_${String(t
 
 /** 皇帝【天子詔令】：虎符徵召（治療）或天威震懾（護體金鐘）。 */
 export async function executeEmperorDecree(mode, presetTargetNum = null) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || p.roleId !== 'ROLE_EMPEROR') {
     openModal('🚫 權限不足', '<p>僅限【皇帝】可頒布天子詔令。</p>');
@@ -1110,9 +1179,12 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   if (mode !== 'shield') {
     targetSc = `PLAYER_${targetNum}`;
     targetData = appState.remotePlayers[targetSc];
-    if (!targetData) {
-      openModal('🌫️ 目標未報到', `<p>#${targetNum} 號玩家尚未報到，虎符無人可徵。詔令次數與冷卻已保留。</p>`);
-      pushLog(`👑【虎符徵召】#${targetNum} 號未報到，詔令未生效（次數與冷卻已保留）。`);
+    if (!isActiveTargetPlayer(targetData)) {
+      const waitMsg = targetData?.waiting
+        ? `#${targetNum} 號玩家仍在候陣營地尚未領牌進場`
+        : `#${targetNum} 號玩家尚未報到`;
+      openModal('🌫️ 目標無法徵召', `<p>${waitMsg}，虎符無人可徵。詔令次數與冷卻已保留。</p>`);
+      pushLog(`👑【虎符徵召】#${targetNum} 號尚未進場，詔令未生效（次數與冷卻已保留）。`);
       return;
     }
   }
@@ -1176,6 +1248,7 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
 // ── 場地陷阱（千機魔匠） ───────────────────────────────────────
 
 export function plantTrapAtSite(siteCode, siteTitle) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || p.roleId !== 'ROLE_TRAPSMITH') {
     openModal('🚫 權限不足', '<p>僅限【千機魔匠】可埋設機關陷阱。</p>');
@@ -1241,6 +1314,7 @@ export function computeBeastWinRate(myPower, recPower) {
 }
 
 export function openBeastHuntModal() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p) return;
   const stats = getCombatStats(p);
@@ -1284,6 +1358,7 @@ export function openBeastHuntModal() {
 }
 
 export async function huntBeast(tierKey) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   const beast = BEAST_TIERS[tierKey];
   if (!p || p.hp <= 0) {
@@ -1387,10 +1462,22 @@ export function renderGameView() {
     ? '防窺已啟動：對外隱藏真實職業與血量（點擊右上角「顯露真身」查看）'
     : (p.talent ? `覺醒天賦：${talentLabel(p)}` : role.passive);
 
-  // 防窺狀態一律顯示 6/6，避免旁觀者從螢幕讀出真身（皇帝只有 10 血，一看就穿）。
+  // 防窺狀態一律顯示民兵基準（6/6 ❤️、攻 2 / 防 1 加可見裝備）與隱藏專屬狀態膠囊，避免旁觀者一眼拆穿。
+  const visibleStats = (() => {
+    if (!disguised) return stats;
+    let atk = 2;
+    let def = 1;
+    Object.values(p.equipment || {}).forEach(eq => {
+      if (eq && eq.id !== 'ITEM_DRAGON_MASK') {
+        atk += (eq.atk || 0);
+        def += (eq.def || 0);
+      }
+    });
+    return { atk, def };
+  })();
   document.getElementById('hudHpVal').textContent = disguised ? '6 / 6 ❤️' : `${p.hp} / ${p.maxHp} ❤️`;
   document.getElementById('hudGoldVal').textContent = `${p.gold} G`;
-  document.getElementById('hudCombatVal').textContent = `攻 ${stats.atk} / 防 ${stats.def}`;
+  document.getElementById('hudCombatVal').textContent = `攻 ${visibleStats.atk} / 防 ${visibleStats.def}`;
 
   const debuffBox = document.getElementById('hudDebuffBox');
   const debuffLabelMap = {
@@ -1403,8 +1490,8 @@ export function renderGameView() {
   if (p.debuffs && p.debuffs.length > 0) {
     pills.push(...p.debuffs.map(d => `<span class="debuff-pill">${debuffLabelMap[d] || d}</span>`));
   }
-  if (hasDragonMaskEquipped(p)) pills.push('<span class="debuff-pill">🐲 龍影假面（承傷 ×2）</span>');
-  if (p.imperialShieldUntil && Date.now() < p.imperialShieldUntil) pills.push('<span class="debuff-pill">🛡️ 護體金鐘</span>');
+  if (!disguised && hasDragonMaskEquipped(p)) pills.push('<span class="debuff-pill">🐲 龍影假面（承傷 ×2）</span>');
+  if (!disguised && p.imperialShieldUntil && Date.now() < p.imperialShieldUntil) pills.push('<span class="debuff-pill">🛡️ 護體金鐘</span>');
   // L4: 護衛連結有時效（expiresAt），過期的連結在 applyDamage 結算時本來就不會生效，
   // pill 若照樣顯示「有人代扛」會讓玩家誤以為自己還受保護。過期就不顯示。
   const guardLink = appState.roomMeta.guardLinks[p.seatCode];
@@ -1414,8 +1501,8 @@ export function renderGameView() {
     ? '<span style="font-size:0.75rem; color:var(--text-muted);">氣息平穩・無異常狀態</span>'
     : pills.join('');
 
-  // 煉藥/製毒爐只有這兩個職業看得到，其餘 12 職完全隱藏。
-  const canCraft = (p.roleId === 'ROLE_HERBALIST' || p.roleId === 'ROLE_POISON_LORD');
+  // 煉藥/製毒爐只有這兩個職業且非防窺易容時才顯示，其餘情況完全隱藏。
+  const canCraft = !disguised && (p.roleId === 'ROLE_HERBALIST' || p.roleId === 'ROLE_POISON_LORD');
   const mainActionGrid = document.getElementById('mainActionGrid');
   const craftEntryBtn = document.getElementById('craftEntryBtn');
   if (canCraft) {
@@ -1428,19 +1515,14 @@ export function renderGameView() {
   }
 
   renderSkillPanel(p, role, disguised);
-  renderEquipment(p);
+  renderEquipment(p, disguised);
   renderInventory(p, disguised);
   renderPuzzleProgress();
-  renderTrapPanel(p);
+  renderTrapPanel(p, disguised);
 
-  // M8 修復：日誌洩漏真身。pushLog 寫進的訊息常帶【技名】括號（如
-  // 「🗡️【暗影潛行】對 #05 號造成…」），防窺易容開啟時旁人掃一眼
-  // 事件日誌就能讀出職業。在渲染層統一遮蔽：易容時把「【…】」括號
-  // 內容換成「？？？」。放渲染層而不是 pushLog 寫入層，是因為日誌是
-  // 同一份原始紀錄——玩家自己關掉防窺後仍應能看到完整技名。
-  const logHtml = appState.logs
-    .map(line => `<div class="log-entry">${disguised ? line.replace(/【[^】]*】/g, '【？？？】') : line}</div>`)
-    .join('');
+  const logHtml = disguised
+    ? '<div class="log-entry" style="color:var(--text-muted);">🙈 防窺易容已啟動，戰報明細已隱藏（點擊「顯露真身」檢視完整紀錄）</div>'
+    : appState.logs.map(line => `<div class="log-entry">${line}</div>`).join('');
   document.getElementById('eventLogList').innerHTML = logHtml;
 }
 
@@ -1464,12 +1546,6 @@ function renderSkillPanel(p, role, disguised) {
     ? `　剩餘詔令：${2 - (p.emperorUsedCount || 0)} / 2`
     : '';
 
-  const extraButtons = (p.roleId === 'ROLE_HERBALIST' || p.roleId === 'ROLE_POISON_LORD')
-    ? `<button type="button" class="btn btn-gold btn-block btn-sm" data-action="open-craft-modal" style="margin-top:8px;">
-         ${p.roleId === 'ROLE_HERBALIST' ? '⚗️ 開啟神農煉丹爐（1 毒蟲 + 1 靈草）' : '☠️ 開啟萬毒煉蠱爐（1 毒蟲 + 1 靈草）'}
-       </button>`
-    : '';
-
   panel.innerHTML = `
     <div style="font-size:0.84rem; color:var(--text-main);">
       <strong style="color:var(--gold-light);">【${role.skillName}】</strong>：${role.passive}
@@ -1480,11 +1556,10 @@ function renderSkillPanel(p, role, disguised) {
     <button type="button" class="btn btn-gold btn-block btn-sm" data-action="open-role-skill" style="margin-top:10px;">
       ⚡ 施展【${role.skillName}】
     </button>
-    ${extraButtons}
   `;
 }
 
-function renderEquipment(p) {
+function renderEquipment(p, disguised = false) {
   const slotDefs = [
     { key: 'weapon', label: '武器槽' },
     { key: 'armor', label: '防具槽' },
@@ -1493,7 +1568,7 @@ function renderEquipment(p) {
   ];
   document.getElementById('equipSlotsGrid').innerHTML = slotDefs.map(s => {
     const item = p.equipment[s.key];
-    if (!item) {
+    if (!item || (disguised && item.id === 'ITEM_DRAGON_MASK')) {
       return `
         <div class="equip-slot empty" data-action="inspect-equip" data-slot="${s.key}">
           <span class="equip-slot-type">${s.label}</span>
@@ -1511,16 +1586,18 @@ function renderEquipment(p) {
 }
 
 function renderInventory(p, disguised) {
-  const visibleItems = p.inventory.filter(item => !(disguised && item.id === 'altar_core'));
+  const visibleItems = p.inventory.filter(item => !(disguised && (item.id === 'altar_core' || item.id === 'ITEM_DRAGON_MASK')));
   document.getElementById('bagCountBadge').textContent = `${visibleItems.length} 類物品`;
   const invList = document.getElementById('inventoryList');
   if (visibleItems.length === 0) {
-    invList.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:0.82rem; padding:12px 0;">行囊空空，快去掃描 KUNLUN_EXPLORE 探索！</div>';
+    invList.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:0.82rem; padding:12px 0;">行囊空空，快去掃描 SITE_HERB_VALLEY 或 KUNLUN_EXPLORE 探索！</div>';
     return;
   }
   invList.innerHTML = visibleItems.map(item => {
     let btnHtml = '';
-    if (item.category === 'consumable') {
+    if (item.id === 'poison_vial' || item.id === 'super_poison_pill') {
+      btnHtml = `<button type="button" class="btn btn-evil btn-sm" data-action="use-item" data-item-id="${item.id}">施毒</button>`;
+    } else if (item.category === 'consumable') {
       btnHtml = `<button type="button" class="btn btn-good btn-sm" data-action="use-item" data-item-id="${item.id}">服用</button>`;
     } else if (['weapon', 'armor', 'trinket'].includes(item.category)) {
       btnHtml = `<button type="button" class="btn btn-gold btn-sm" data-action="equip-item" data-item-id="${item.id}">裝備</button>`;
@@ -1565,12 +1642,16 @@ function renderPuzzleProgress() {
   }).join('');
 }
 
-function renderTrapPanel(p) {
+function renderTrapPanel(p, disguised = false) {
   const box = document.getElementById('trapPanelBox');
   if (!box) return;
   const traps = Object.entries(appState.roomMeta.siteTraps);
   const isTrapMaster = p.roleId === 'ROLE_TRAPSMITH';
   const card = document.getElementById('trapPanelCard');
+  if (disguised) {
+    if (card) card.classList.add('is-hidden');
+    return;
+  }
   if (card) card.classList.toggle('is-hidden', !isTrapMaster && traps.length === 0);
 
   if (traps.length === 0 && !isTrapMaster) {
@@ -1625,6 +1706,7 @@ export function addInventoryItem(itemObj) {
 // ── 探索 ───────────────────────────────────────────────────────
 
 export async function handleExploreSite() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
@@ -1675,6 +1757,7 @@ export async function handleExploreSite() {
 }
 
 export async function handleHerbValleySite() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
@@ -1714,6 +1797,7 @@ export async function handleHerbValleySite() {
 // ── 行商 ───────────────────────────────────────────────────────
 
 export function openMerchantModal() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || p.hp <= 0) {
     showToast('☠️ 你已倒地，需要主持人補血（天恩）或解毒後才能行動');
@@ -1736,14 +1820,11 @@ export function openMerchantModal() {
     `;
   }).join('');
 
-  const sellable = p.inventory.filter(i => i.id !== 'altar_core' && i.id !== 'ITEM_DRAGON_MASK' && !i.untradeable);
+  const sellable = p.inventory.filter(i => getItemSellPrice(i, p) !== null);
   const sellListHtml = sellable.length === 0
     ? '<div style="font-size:0.8rem; color:var(--text-muted);">行囊內無可出售物品</div>'
     : sellable.map(item => {
-        let sellPrice = 0;
-        if (item.id === 'herb') sellPrice = isEloquent ? 15 : 12;
-        else if (item.id === 'venom') sellPrice = isEloquent ? 20 : 16;
-        else sellPrice = Math.max(5, Math.round((item.price || 20) * sellRate));
+        const sellPrice = getItemSellPrice(item, p);
         return `
           <div class="item-row">
             <div>
@@ -1861,6 +1942,7 @@ export function openPuzzleChallengeModal(idx) {
 }
 
 export async function verifyPuzzleAnswer(idx, choiceKey = null) {
+  if (guardGameNotOver()) return;
   const pz = FOUR_SYMBOL_PUZZLES[idx];
   if (!pz) return;
   const ans = choiceKey !== null && choiceKey !== undefined
@@ -1891,6 +1973,7 @@ export async function verifyPuzzleAnswer(idx, choiceKey = null) {
 }
 
 export function openAltarBreakModal() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   const allFourSolved = [1, 2, 3, 4].every(k => appState.puzzlesSolved[k]);
   const hasCore = p.inventory.some(i => i.id === 'altar_core');
@@ -1913,6 +1996,7 @@ export function openAltarBreakModal() {
 }
 
 export function verifyAltarMantra() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p) return;
   if (p.hp <= 0) {
@@ -1952,6 +2036,7 @@ export function verifyAltarMantra() {
 // ── 煉藥爐 ─────────────────────────────────────────────────────
 
 export function openCraftFurnaceModal() {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || (p.roleId !== 'ROLE_HERBALIST' && p.roleId !== 'ROLE_POISON_LORD')) {
     openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】擁有煉藥／製毒技能權限！</p>');
@@ -2000,6 +2085,7 @@ export function openCraftFurnaceModal() {
 }
 
 export function executeCraftPotion(recipe) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p || (p.roleId !== 'ROLE_HERBALIST' && p.roleId !== 'ROLE_POISON_LORD')) {
     openModal('🚫 權限不足', '<p>僅限【百草先生】與【五毒教主】可執行煉製！</p>');
@@ -2079,6 +2165,7 @@ export function onDragonMaskEquipped(playerObj = appState.player) {
 // ── 面對面掃碼互動彈窗（技能 + 自訂贈銀／贈物） ────────────────
 
 export function openScannedPlayerInteractionModal(targetNumRaw) {
+  if (guardGameNotOver()) return;
   const p = appState.player;
   if (!p) return;
   const targetNum = String(targetNumRaw).padStart(2, '0');
@@ -2092,14 +2179,15 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
   const targetData = appState.remotePlayers[targetCode] || {};
   const targetName = targetData.name || '在場俠士';
   const targetDisguised = targetData.disguiseMode !== false;
-  const targetHpStr = targetData.roleId
+  const targetActive = isActiveTargetPlayer(targetData);
+  const targetHpStr = targetActive
     ? (targetDisguised ? '6 / 6 ❤️（易容中）' : `${targetData.hp} / ${targetData.maxHp} ❤️`)
-    : '尚未報到或離線';
+    : (targetData.waiting ? '⏳ 候陣營地中（等待主持人發牌）' : '尚未報到或離線');
 
   const rem = skillRemainSec(p);
   const isEmperorExhausted = role.id === 'ROLE_EMPEROR' && (p.emperorUsedCount || 0) >= 2;
   const nonTargetRole = ['ROLE_HERBALIST', 'ROLE_MILITIA', 'ROLE_TRAPSMITH'].includes(role.id);
-  const canCast = !nonTargetRole && rem === 0 && !isEmperorExhausted && p.hp > 0;
+  const canCast = !nonTargetRole && rem === 0 && !isEmperorExhausted && p.hp > 0 && targetActive;
 
   let skillLabel = `⚡ 施放【${role.skillName}】`;
   if (role.id === 'ROLE_EMPEROR') skillLabel = '📜 頒布【虎符徵召】（忠臣雙回2血）';
@@ -2112,8 +2200,15 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
     ? `<div style="font-size:0.78rem; color:var(--text-muted);">你當前的職業技能【${role.skillName}】非對人目標型技能。</div>`
     : `<button type="button" class="btn btn-gold btn-block" ${canCast ? '' : 'disabled'}
               data-action="use-skill-on-target" data-target="${targetCode}">
-         ${p.hp <= 0 ? '☠️ 已倒地無法施法' : (isEmperorExhausted ? '👑 天子詔令已用盡 (2/2)' : (rem > 0 ? `⏳ ${role.skillName} 冷卻中 (${rem}s)` : skillLabel))}
+         ${p.hp <= 0 ? '☠️ 已倒地無法施法' : (!targetActive ? '🌫️ 目標尚未進場，無法鎖定' : (isEmperorExhausted ? '👑 天子詔令已用盡 (2/2)' : (rem > 0 ? `⏳ ${role.skillName} 冷卻中 (${rem}s)` : skillLabel)))}
        </button>`;
+
+  const poisonItems = p.inventory.filter(i => i.qty > 0 && (i.id === 'poison_vial' || i.id === 'super_poison_pill'));
+  const poisonSectionHtml = (poisonItems.length > 0 && targetActive && p.hp > 0)
+    ? `<div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
+         ${poisonItems.map(pi => `<button type="button" class="btn btn-evil btn-sm btn-block" data-action="use-item" data-item-id="${pi.id}">☠️ 施用【${pi.name}】（持有 ${pi.qty}）</button>`).join('')}
+       </div>`
+    : '';
 
   const giftableItems = p.inventory.filter(i => i.qty > 0 && i.id !== 'ITEM_DRAGON_MASK' && i.id !== 'altar_core' && !i.untradeable);
   const itemOpts = giftableItems.length > 0
@@ -2129,17 +2224,18 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
     <div style="margin-bottom:12px;">
       <div style="font-weight:800; font-size:0.86rem; color:var(--gold-light); margin-bottom:6px;">⚡ 一、施放對人職業技能</div>
       ${skillHtml}
+      ${poisonSectionHtml}
     </div>
 
     <div style="border-top:1px dashed var(--border-gold); padding-top:12px;">
       <div style="font-weight:800; font-size:0.86rem; color:var(--gold-light); margin-bottom:6px;">🎁 二、面對面贈送銀兩或道具</div>
       <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; margin-bottom:8px;">
         <input type="number" id="giftGoldAmountInput" min="1" max="${p.gold}" value="${Math.min(20, p.gold)}" placeholder="輸入贈送銀兩數..." />
-        <button type="button" class="btn btn-dark btn-sm" ${p.gold <= 0 ? 'disabled' : ''} data-action="gift-gold-target" data-target="${targetCode}">💰 贈送銀兩</button>
+        <button type="button" class="btn btn-dark btn-sm" ${p.gold <= 0 || !targetActive ? 'disabled' : ''} data-action="gift-gold-target" data-target="${targetCode}">💰 贈送銀兩</button>
       </div>
       <div style="display:grid; grid-template-columns: 1fr auto; gap:8px;">
         <select id="giftItemSelect">${itemOpts}</select>
-        <button type="button" class="btn btn-good btn-sm" ${giftableItems.length === 0 ? 'disabled' : ''} data-action="gift-item-target" data-target="${targetCode}">🎒 贈送 1 件</button>
+        <button type="button" class="btn btn-good btn-sm" ${giftableItems.length === 0 || !targetActive ? 'disabled' : ''} data-action="gift-item-target" data-target="${targetCode}">🎒 贈送 1 件</button>
       </div>
     </div>
   `);

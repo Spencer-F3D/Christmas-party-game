@@ -705,6 +705,37 @@
       line-height: 0;
     }
 
+    .topbar .btn,
+    #disguiseToggleBtn {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 480px) {
+      .topbar {
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .brand-title {
+        font-size: 0.9rem;
+      }
+      .equip-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .stat-val {
+        font-size: 0.9rem;
+        white-space: nowrap;
+      }
+      .room-status-pill {
+        flex-wrap: wrap;
+      }
+      #toastBanner {
+        top: auto;
+        bottom: 18px;
+      }
+    }
+
     @media print {
       @page {
         size: A4 portrait;

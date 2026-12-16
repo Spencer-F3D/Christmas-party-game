@@ -19,6 +19,7 @@ export const HANDLED_ACTIONS = Object.freeze([
   'checkin-submit',
   'clear-fixed-seats',
   'close-modal',
+  'confirm-use-poison',
   'craft-potion',
   'emperor-shield',
   'emperor-summon',

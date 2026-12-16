@@ -23,7 +23,7 @@
         <span class="sync-dot"></span>
         <span id="syncModeText">連線初始化...</span>
       </span>
-      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.5.0</span>
+      <span id="appVersionBadge" class="phase-pill" title="目前版本">V1.5.1</span>
     </div>
     <div style="display:flex; gap:6px; align-items:center;">
       <button type="button" class="btn btn-dark btn-sm" data-action="open-admin-auth">⚙️ 管理員總控台</button>
@@ -40,8 +40,8 @@
       <div id="lobbyGuideBody" class="guide-body">
         <p><strong>【背景故事】</strong>傳說崑崙山深處藏有上古「八門長生陣」，得之可長生不老。大夏皇帝微服率百官護衛入山尋藥，卻遭方士率領邪道勢力設伏圍困，天子身中奇毒、退路斷絕！</p>
         <p><strong>【兩大陣營勝利條件】</strong></p>
-        <p>• <strong>忠良陣營（皇帝、玄甲軍、太醫、欽天監、百草先生、影衛、民兵）</strong>：保護皇帝存活，集齊<strong>東青龍、南朱雀、西白虎、北玄武</strong>四座殘碑秘數，再從<strong>方士</strong>身上奪得【崑崙陣眼核心】，前往祭壇輸入 6 位五行真言破陣！</p>
-        <p>• <strong>邪教／隱藏陣營（方士、刺客、千機魔匠、五毒教主、夜鶯、隱狼）</strong>：暗中潛伏阻撓破陣，在迷陣內合力刺殺<strong>皇帝</strong>即可奪取長生陣大權！</p>
+        <p>• <strong>忠良陣營（皇帝、玄甲軍、太醫、欽天監、巡城尉、百草先生、影衛、民兵）</strong>：保護皇帝存活，集齊<strong>東青龍、西白虎、南朱雀、北玄武</strong>四座殘碑秘數，再從<strong>方士</strong>身上奪得【崑崙陣眼核心】（或討伐高階窮奇取得【崑崙古玉】），前往祭壇輸入 6 位五行真言破陣！</p>
+        <p>• <strong>邪教／隱藏陣營（方士、刺客、千機魔匠、五毒教主、夜啼鳥、隱狼）</strong>：暗中潛伏阻撓破陣，在破陣前合力擊殺<strong>皇帝</strong>即可奪取長生陣大權！</p>
         <p><strong>【40人跨裝置連線說明】</strong>最多 40 部手機同時輸入相同房間局號即可即時進入同一房間並同步狀態。</p>
       </div>
     </div>
@@ -123,8 +123,8 @@
       </div>
       <div id="gameGuideBody" class="guide-body is-hidden">
         <p>• <strong>防窺易容</strong>：未點擊「顯露真身」前，介面固定顯示「民兵（忠良陣營）」與 <code>6 / 6 ❤️</code>（裝備【龍影假面】者承受的所有傷害加倍）。</p>
-        <p>• <strong>秘境探索</strong>：掃描 <code>KUNLUN_EXPLORE</code> 冷卻 30 秒（民兵「腳力」20 秒），採集靈草、毒蟲或尋獲銀兩。</p>
-        <p>• <strong>行商買賣</strong>：掃描 <code>KUNLUN_MERCHANT</code> 買賣丹藥與裝備，裝備與道具享<strong>原價 70%</strong> 回收。</p>
+        <p>• <strong>秘境採集與探索</strong>：掃描 <code>SITE_HERB_VALLEY</code> 或 <code>KUNLUN_EXPLORE</code> 冷卻 30 秒，採集靈草、毒蟲或尋獲銀兩（民兵【菜農】採草 ×2、【礦工】探索與討伐銀兩 +50%）。</p>
+        <p>• <strong>行商買賣</strong>：掃描 <code>SITE_MERCHANT</code>（亦相容 <code>KUNLUN_MERCHANT</code>）買賣丹藥與裝備，一般回收 <strong>70%</strong>（民兵【辯才】享購物 8 折、回收 90%）。</p>
       </div>
     </div>
 
@@ -221,7 +221,7 @@
       </div>
       <div id="fourSymbolsGrid" class="four-grid"></div>
       <div style="margin-top:10px; font-size:0.78rem; color:var(--text-muted); background:var(--bg-input); padding:10px; border-radius:8px;">
-        ⛩️ <strong>破陣條件</strong>：集齊四象殘碑秘數 ＋ 持有方士掉落之【崑崙陣眼核心】，掃描 <code style="color:var(--gold-light);">KUNLUN_ALTAR</code> 輸入 6 位五行真言即可破陣！
+        ⛩️ <strong>破陣條件</strong>：集齊四象殘碑秘數 ＋ 持有方士掉落之【崑崙陣眼核心】（或【崑崙古玉】），掃描 <code style="color:var(--gold-light);">SITE_ALTAR</code>（亦相容 <code>KUNLUN_ALTAR</code>）輸入 6 位五行真言即可破陣！
       </div>
     </section>
 
@@ -257,8 +257,8 @@
   <section id="printSiteQrView" class="is-hidden">
     <div class="print-toolbar no-print">
       <div>
-        <strong>🖨️ 7 個實境場地站點標準 QR 碼雙欄海報列印頁</strong>
-        <div style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・包含探索點、迷陣行商、四象殘碑（1～4）與陣眼祭壇</div>
+        <strong id="printSiteQrTitle">🖨️ 9 個實境場地站點標準 QR 碼雙欄海報列印頁</strong>
+        <div id="printSiteQrSubtitle" style="font-size:0.76rem; color:#cbd5e1;">ISO/IEC 18004 標準 QR 碼・包含陣眼祭壇、四象殘碑（1～4）、黑市行商、神農秘谷、秘境探索與異獸巢穴</div>
       </div>
       <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-gold btn-sm" data-action="trigger-window-print">立即列印 / 存PDF</button>
