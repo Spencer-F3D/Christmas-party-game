@@ -24,11 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +38,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: APP        # 只發布這個資料夾
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: 等待 Artifact 元資料索引完成
+        run: sleep 3
 
       - id: deployment
         uses: actions/deploy-pages@v4
