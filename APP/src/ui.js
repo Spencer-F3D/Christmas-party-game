@@ -36,6 +36,7 @@ export function openModal(title, bodyHtml, options = {}) {
 export function closeModal() {
   stopCameraScanner();
   appState.adminModalOpen = false;
+  appState.scannedTargetNum = null;
   document.getElementById('modalBackdrop').classList.add('is-hidden');
 }
 

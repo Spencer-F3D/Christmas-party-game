@@ -17,14 +17,14 @@ export const ROLES = {
     maxHp: 7, baseAtk: 2, baseDef: 2,
     skillName: '忠魂護駕', cooldownSec: 180,
     targetType: 'target',
-    passive: '忠臣禁衛（7血/2攻/2防）。自帶【龍影假面】（裝備後血量 +3 達 10/10 冒充皇帝，但承傷 ×2 且被欽天監偵查時顯示「疑似龍氣」）。專屬技能【忠魂護駕】（冷卻180s）：掃描或指定同伴建立 300s 護衛連結，代為承受下一次攻擊或陷阱傷害。'
+    passive: '忠臣禁衛（7血/2攻/2防）。自帶【龍影假面】（裝備後血量 +3 達 10/10 冒充皇帝，但承傷 ×2 且被欽天監偵查時顯示「疑似龍氣」）。專屬技能【忠魂護駕】（冷卻180s）：掃描同伴 QR Code 建立 300s 護衛連結，代為承受下一次攻擊或陷阱傷害。'
   },
   ROLE_DOCTOR: {
     id: 'ROLE_DOCTOR', name: '太醫', icon: '🩺', faction: 'good',
     maxHp: 7, baseAtk: 1, baseDef: 2,
     skillName: '回春妙手', cooldownSec: 90,
     targetType: 'ally_or_self',
-    passive: '忠臣醫官（7血/1攻/2防）。主動技能【回春妙手】（冷卻90s）：為己方或指定同伴恢復 2 點體力並解除【裂傷】或【普通中毒】。'
+    passive: '忠臣醫官（7血/1攻/2防）。主動技能【回春妙手】（冷卻90s）：為己方或掃描到的同伴恢復 2 點體力並解除【裂傷】或【普通中毒】。'
   },
   ROLE_DIVINER: {
     id: 'ROLE_DIVINER', name: '欽天監', icon: '🔭', faction: 'good',
@@ -94,7 +94,7 @@ export const ROLES = {
     maxHp: 7, baseAtk: 3, baseDef: 1,
     skillName: '夜啼竊影', cooldownSec: 120,
     targetType: 'target',
-    passive: '逆黨竊賊（7血/3攻/1防）。主動技能【夜啼竊影】（冷卻120s）：掃描其他玩家 QR Code 或指定目標時，隨機盜取 1 件可交易物品或 12～22 G 銀兩。'
+    passive: '逆黨竊賊（7血/3攻/1防）。主動技能【夜啼竊影】（冷卻120s）：掃描其他玩家 QR Code 時，隨機盜取 1 件可交易物品或 12～22 G 銀兩。'
   },
   ROLE_TRAPSMITH: {
     id: 'ROLE_TRAPSMITH', name: '千機魔匠', icon: '⚙️', faction: 'evil',

@@ -168,8 +168,13 @@ document.addEventListener('click', (e) => {
     } else if (action === 'toggle-camera-torch') {
       toggleCameraTorch();
     } else if (action === 'submit-manual-scan') {
-      const val = document.getElementById('manualCodeInput')?.value || '';
-      handleScannedCode(val, target.dataset.scanMode || 'game');
+      const scanMode = target.dataset.scanMode || 'game';
+      const val = (document.getElementById('manualCodeInput')?.value || '').trim();
+      if (scanMode === 'game' && !appState.cheatScanUnlocked && /^PLAYER_\d{1,2}$/i.test(val)) {
+        showToast('📷 遊戲中鎖定玩家必須掃描對方背號 QR Code，不可手動輸入背號！');
+        return;
+      }
+      handleScannedCode(val, scanMode);
     } else if (action === 'simulate-scan') {
       handleScannedCode(target.dataset.code, target.dataset.scanMode || 'game');
     } else if (action === 'unlock-cheat-scan') {
@@ -412,29 +417,16 @@ document.addEventListener('click', (e) => {
     } else if (action === 'open-role-skill') {
       openRoleSkillModal();
     } else if (action === 'execute-skill-manual') {
-      // 自我增益技能（民兵／百草先生）沒有目標輸入框；太醫（allow-self）留空即自療。
+      // 對人技能必須透過掃碼面對面彈窗施展；此處僅保留自我增益與太醫自療。
       const isSelfSkill = target.dataset.self === '1';
-      const allowEmptySelf = target.dataset.allowSelf === '1';
-      const inputEl = document.getElementById('skillTargetInput');
-      const num = inputEl
-        ? String(inputEl.value ?? '').trim()
-        : (appState.scannedTargetNum || '');
-      if (!num && !isSelfSkill && !allowEmptySelf) {
-        showToast('⚠️ 請先輸入目標背號');
+      if (!isSelfSkill) {
+        showToast('📷 施展對人技能必須先掃描對方背號 QR Code！');
         return;
       }
-      executeRoleSkill(num ? parseInt(num, 10) : null);
+      executeRoleSkill(null);
     } else if (action === 'emperor-summon') {
       if (guardGameNotOver()) return;
-      const inputEl = document.getElementById('skillTargetInput');
-      const num = inputEl
-        ? String(inputEl.value ?? '').trim()
-        : (appState.scannedTargetNum || '');
-      if (!num) {
-        showToast('⚠️ 虎符徵召需先指定背號');
-        return;
-      }
-      executeEmperorDecree('summon', parseInt(num, 10));
+      showToast('📷 頒布【虎符徵召】必須先掃描對方背號 QR Code！');
     } else if (action === 'emperor-shield') {
       if (guardGameNotOver()) return;
       executeEmperorDecree('shield');
@@ -458,12 +450,16 @@ document.addEventListener('click', (e) => {
       applyDamage(1, '技能反噬');
       showToast('🩸 已結算 1 點反噬傷害');
     } else if (action === 'use-skill-on-target') {
-      const targetCode = target.dataset.target;
-      const targetNum = targetCode.split('_')[1];
+      const targetCode = target.dataset.target || '';
+      const targetNum = parseInt(targetCode.split('_')[1], 10);
+      if (!Number.isInteger(targetNum) || appState.scannedTargetNum !== targetNum) {
+        showToast('📷 請先掃描對方背號 QR Code 再施展技能！');
+        return;
+      }
       if (appState.player?.roleId === 'ROLE_EMPEROR') {
-        executeEmperorDecree('summon', parseInt(targetNum, 10));
+        executeEmperorDecree('summon', targetNum);
       } else {
-        executeRoleSkill(parseInt(targetNum, 10));
+        executeRoleSkill(targetNum);
       }
     } else if (action === 'gift-gold-target') {
       if (!appState.player || guardGameNotOver()) return;

@@ -857,19 +857,13 @@ export function openRoleSkillModal() {
     ? `<span style="color:#fca5a5; font-weight:700;">冷卻中，尚需 ${remain} 秒</span>`
     : '<span style="color:#86efac; font-weight:700;">可施展</span>';
 
-  const maxNum = appState.totalPlayers || 20;
-  const prefillNum = appState.scannedTargetNum || '';
-
   if (p.roleId === 'ROLE_EMPEROR') {
     openModal('👑【天子詔令】', `
       <p style="font-size:0.86rem; color:var(--text-muted);">${role.passive}</p>
       <p style="font-size:0.84rem;">目前狀態：${remainTag}　剩餘次數：<strong>${2 - (p.emperorUsedCount || 0)}</strong> / 2</p>
-      <div style="margin:10px 0;">
-        <label class="field-label" for="skillTargetInput">虎符徵召目標背號（1 ～ ${maxNum}；發動天威震懾免填）</label>
-        <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="例如 7（僅虎符徵召需填）" />
-      </div>
+      <p style="font-size:0.82rem; color:var(--text-muted);">【虎符徵召】必須先掃描目標忠臣的背號 QR Code，於面對面互動視窗發動；【天威震懾】僅作用於自己，可直接施展。</p>
       <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-        <button type="button" class="btn btn-good" data-action="emperor-summon">🤝 虎符徵召（與忠臣同回 2 血並淨化異常）</button>
+        <button type="button" class="btn btn-good" data-action="open-scanner" data-scan-mode="game">📷 掃描目標 QR Code 施展【虎符徵召】</button>
         <button type="button" class="btn btn-gold" data-action="emperor-shield">🛡️ 天威震懾（180s 護體金鐘・免疫下一次攻擊）</button>
       </div>
     `);
@@ -900,18 +894,20 @@ export function openRoleSkillModal() {
     return;
   }
 
-  // 太醫可對自己或隊友施術，留空即為自療。
+  // 太醫可對自己施展，或掃描同伴背號 QR Code 進行面對面治療。
   if (targetType === 'ally_or_self') {
     openModal(`⚡【${role.skillName}】`, `
       <p style="font-size:0.86rem; color:var(--text-muted);">${role.passive}</p>
       <p style="font-size:0.84rem;">目前狀態：${remainTag}</p>
-      <div style="margin:12px 0;">
-        <label class="field-label" for="skillTargetInput">目標背號（1 ～ ${maxNum}，留空＝對自己施展）</label>
-        <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="留空即自療" />
+      <p style="font-size:0.82rem; color:var(--text-muted);">可選擇對自己施展，或掃描同伴的背號 QR Code 進行面對面治療。</p>
+      <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+        <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual" data-self="1">
+          🩺 對自己施展【${role.skillName}】
+        </button>
+        <button type="button" class="btn btn-good btn-block" data-action="open-scanner" data-scan-mode="game">
+          📷 掃描同伴 QR Code 進行治療
+        </button>
       </div>
-      <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual" data-allow-self="1">
-        ⚡ 施展【${role.skillName}】
-      </button>
     `);
     return;
   }
@@ -919,18 +915,15 @@ export function openRoleSkillModal() {
   openModal(`⚡【${role.skillName}】`, `
     <p style="font-size:0.86rem; color:var(--text-muted);">${role.passive}</p>
     <p style="font-size:0.84rem;">目前狀態：${remainTag}</p>
-    <div style="margin:12px 0;">
-      <label class="field-label" for="skillTargetInput">目標背號（1 ～ ${maxNum}）</label>
-      <input type="number" id="skillTargetInput" min="1" max="${maxNum}" value="${prefillNum}" placeholder="例如 7" />
-    </div>
-    <button type="button" class="btn btn-gold btn-block" data-action="execute-skill-manual">
-      ⚡ 施展【${role.skillName}】
+    <p style="font-size:0.82rem; color:var(--text-muted);">施展對人技能必須先掃描目標玩家的背號 QR Code，於面對面互動視窗發動。</p>
+    <button type="button" class="btn btn-gold btn-block" data-action="open-scanner" data-scan-mode="game">
+      📷 開啟掃碼器掃描目標 QR Code
     </button>
   `);
 }
 
 /**
- * 技能主結算。presetTargetNum 為 null 時沿用當前掃描到的目標。
+ * 技能主結算。presetTargetNum 對人技能由掃碼互動視窗傳入，自我增益／太醫自療可傳 null。
  * 冷卻先扣，但若前置條件不成立（例如護駕時自身血量太低）會退回冷卻，
  * 免得玩家平白損失一次冷卻。
  * M1：目標存在性檢查放在扣冷卻「之前」——與其扣了再退回，不如根本不扣，
@@ -964,7 +957,7 @@ export async function executeRoleSkill(presetTargetNum = null) {
   // 自我增益類沒有目標，直接把座標指向自己。
   const hasTarget = !!presetTargetNum;
   if (!hasTarget && targetType !== 'self' && targetType !== 'ally_or_self') {
-    openModal('🎯 尚未指定目標', '<p>請先掃描目標玩家的 QR Code，或在技能面板輸入背號。</p>');
+    openModal('🎯 尚未指定目標', '<p>請先掃描目標玩家的背號 QR Code，再於面對面互動視窗施展技能。</p>');
     return;
   }
 
@@ -1351,7 +1344,7 @@ export async function executeEmperorDecree(mode, presetTargetNum = null) {
   if (mode !== 'shield') {
     targetNum = presetTargetNum ? String(presetTargetNum).padStart(2, '0') : null;
     if (!targetNum) {
-      openModal('🎯 尚未指定對象', '<p>虎符徵召需先指定一位玩家背號。</p>');
+      openModal('🎯 尚未指定對象', '<p>虎符徵召必須先掃描目標玩家的背號 QR Code。</p>');
       return;
     }
   }

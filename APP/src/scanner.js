@@ -529,6 +529,12 @@ export function openScannerModal(scanMode = 'game') {
       </div>
     `;
 
+  const allowManualPlayer = (scanMode === 'checkin' || appState.cheatScanUnlocked);
+  const manualHintHtml = allowManualPlayer
+    ? '亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：'
+    : '亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）；玩家背號須使用鏡頭或拍照掃描 QR Code：';
+  const manualPlaceholder = allowManualPlayer ? '請輸入現場代碼或背號' : '請輸入現場場地代碼';
+
   openModal('📷 掃描現場 QR Code / 輸入代碼', `
     <div class="camera-viewport">
       <video id="qrCameraVideo" playsinline muted autoplay></video>
@@ -552,10 +558,10 @@ export function openScannerModal(scanMode = 'game') {
     </div>
 
     <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
-      亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：
+      ${manualHintHtml}
     </p>
     <div style="display:flex; gap:8px; margin:8px 0;">
-      <input type="text" id="manualCodeInput" placeholder="請輸入現場代碼或背號" style="text-transform:uppercase;" />
+      <input type="text" id="manualCodeInput" placeholder="${manualPlaceholder}" style="text-transform:uppercase;" />
       <button type="button" class="btn btn-gold" data-action="submit-manual-scan" data-scan-mode="${scanMode}">確認</button>
     </div>
     ${cheatHtml}
