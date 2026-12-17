@@ -2,6 +2,19 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.5] — 2026-12-17
+
+**對人技能掃碼強制版。**
+
+### 變更
+
+- **技能施放改為掃碼觸發（`APP/src/game.js`、`APP/src/main.js`、`APP/src/data.js`）**：
+  - `openRoleSkillModal()` 移除皇帝【虎符徵召】、太醫治療同伴與其餘對人職業（`targetType === 'target'`）的背號輸入框及遠端施法按鈕，改為引導開啟掃碼器；自我增益（民兵／百草先生）、太醫自療與皇帝【天威震懾】維持可直接施展。
+  - `main.js` 的 `execute-skill-manual`（僅放行 `data-self="1"`）與 `emperor-summon` 擋下無掃碼遠端調用，`use-skill-on-target` 驗證 `appState.scannedTargetNum` 與目標背號一致。
+- **掃碼器與目標狀態防護（`APP/src/scanner.js`、`APP/src/main.js`、`APP/src/ui.js`）**：
+  - 遊戲中且未解鎖測試快捷掃碼（`!appState.cheatScanUnlocked`）時，封鎖在掃碼器手動輸入 `PLAYER_XX` 背號，並調整提示文字與輸入框佔位符（報到與已解鎖測試模式不受影響）。
+  - `closeModal()` 重設 `appState.scannedTargetNum = null`，避免關閉面對面互動視窗後殘留上次掃描目標。
+
 ## [V1.5.4] — 2026-12-17
 
 **總控監控修正版。**

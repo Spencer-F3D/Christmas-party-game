@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.5.4
+# 《崑崙迷陣：長生劫》V1.5.5
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -348,6 +348,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.5.4**（總控監控修正版）· 2026-12-17
-修復管理員總控台停留在「👥 玩家狀態」分頁關閉後，開啟其他彈窗時被心跳或遠端同步自動重開並覆蓋畫面的問題（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
+**V1.5.5**（對人技能掃碼強制版）· 2026-12-17
+施展對人技能（含皇帝【虎符徵召】、太醫治療同伴與各對人職業技能）改為必須先掃描對方背號 QR Code，並於遊戲中未解鎖測試模式時封鎖手動輸入 `PLAYER_XX` 背號（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。
