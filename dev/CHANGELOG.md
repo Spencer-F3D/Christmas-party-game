@@ -2,6 +2,17 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.6] — 2026-12-17
+
+**毒藥施放掃碼強制版。**
+
+### 變更
+
+- **毒藥道具改為掃碼觸發（`APP/src/main.js`、`APP/src/game.js`）**：
+  - `use-item` 處理 `poison_vial` 與 `super_poison_pill` 時，移除 `#poisonTargetInput` 手動背號輸入框；從行囊點擊「施毒」時改為引導開啟掃碼器。
+  - `openScannedPlayerInteractionModal()` 面對面互動視窗內的毒藥按鈕加上 `data-from-scanner="1"`，點選後直接鎖定當前掃描對象開啟確認視窗。
+  - `confirm-use-poison` 改為檢查 `data-target` 且必須與 `appState.scannedTargetNum` 一致，防止未掃碼遠端下毒。
+
 ## [V1.5.5] — 2026-12-17
 
 **對人技能掃碼強制版。**

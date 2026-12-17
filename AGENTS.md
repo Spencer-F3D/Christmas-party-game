@@ -1,7 +1,7 @@
 # AGENTS.md — 《崑崙迷陣：長生劫》專案交接上下文
 
 > 本檔供 Antigravity / DSH / Claude Code / Cursor 等 agent 在修改本專案檔案時自動載入。
-> 內容依實際掃描工作區（2026-12-17，`V1.5.5`）撰寫；無法從工作區確認者標「待確認」。
+> 內容依實際掃描工作區（2026-12-17，`V1.5.6`）撰寫；無法從工作區確認者標「待確認」。
 > 改任何程式碼前請先讀 «README.md»（給非技術讀者）與 «dev/README-技術.md»（技術總覽）。
 
 ---
@@ -98,7 +98,7 @@
 | 主題根 | `APP/src/sync.js:38` `TOPIC_ROOT` | `kunlun-maze/v2` |
 | 房間殘留期限 | `APP/src/sync.js:42` `STALE_ROOM_MS` | 6 小時 |
 | 預設房號／人數 | `APP/src/state.js:5,14` | `KL2026`／20 人 |
-| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.5` |
+| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.6` |
 
 - **部署身分**：`deploy.sh` 用 `gh` CLI（需先 `gh auth login`）；`deploy_cli.ps1` 指定 commit user `Spencer-F3D` / `kanhf28@gmail.com`。
 - **重要**：密碼勿直接手改 `secrets.js`，建議走 `change_passwords.py`（具備格式校驗與模板轉義防護；文件已不再寫死明文密碼）。
@@ -125,16 +125,16 @@
 
 ## 8. 目前開發進度
 
-- **目前版本**：`V1.5.5`（對人技能掃碼強制版），2026-12-17。
+- **目前版本**：`V1.5.6`（毒藥施放掃碼強制版），2026-12-17。
 - **git 近期提交**（新→舊）：
+  - `134d160` V1.5.5 對人技能掃碼強制版：同步版本號與文件
+  - `13b33a3` V1.5.5 強制對人技能須先掃描目標背號 QR Code
   - `9e83db3` 更新上線（密碼更新）
   - `02663df` 修復 deploy_lib.ps1 處理 Git CRLF 警告時中止的問題
   - `8ac60f3` V1.5.4 總控監控修正版：同步版本號與發行文件
-  - `9eb0ae1` V1.5.4 修復總控台「👥 玩家狀態」分頁關閉後被定時刷新自動重開的問題
-  - `38e06b2` V1.5.3 修復 GitHub Pages 部署競態：拆分 build 與 deploy job
-- **最新變更重點（V1.5.5）**：
-  - `openRoleSkillModal()` 移除所有對人技能（含皇帝【虎符徵召】、太醫治療同伴）的背號輸入框，改為引導開啟掃碼器；遊戲中未解鎖測試模式時於 `submit-manual-scan` 封鎖手動輸入 `PLAYER_XX`，並於 `closeModal()` 清除 `appState.scannedTargetNum`。
-- **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、67 DOM id、版本三處 `V1.5.5`、61 action、13 QR）、`check-imports.mjs` 全過。
+- **最新變更重點（V1.5.6）**：
+  - 將行囊內毒藥道具（`poison_vial`／`super_poison_pill`）一併改為必須掃描目標玩家背號 QR Code 才能從面對面互動視窗施放，移除 `#poisonTargetInput` 手動輸入框並於 `confirm-use-poison` 驗證 `appState.scannedTargetNum`。
+- **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、66 DOM id、版本三處 `V1.5.6`、61 action、13 QR）、`check-imports.mjs` 全過。
 - **工作區狀態**：乾淨（無未提交變更）。
 
 ## 9. 未完成事項
@@ -153,7 +153,7 @@
 5. **`dev/original/` 單檔是壞的**（報到崩潰），僅供對照，勿部署。
 6. **主題頻道 `kunlun-maze/v2`**：舊版頁面若仍線上污染新局，把 `TOPIC_ROOT` 升 `v3` 即可整體隔離，不必關舊頁。
 7. **同機多分頁測同步不準**：`BroadcastChannel` 會互相補狀態，遮住壞掉的 MQTT 路徑。要用隔離瀏覽器 context（一般＋無痕或兩 profile）驗證雲端同步。
-8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.5`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
+8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.6`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
 
 ## 11. 重要設計決策
 
