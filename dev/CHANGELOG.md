@@ -2,6 +2,16 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.4] — 2026-12-17
+
+**總控監控修正版。**
+
+### 修復
+
+- **管理員總控台（`APP/src/state.js`、`APP/src/ui.js`、`APP/src/admin.js`）**：
+  - 新增 `appState.adminModalOpen` 狀態旗標，僅在 `openAdminConsoleModal` 開啟總控台時為 `true`，於 `closeModal()` 或開啟其他一般彈窗時自動重設為 `false`。
+  - `refreshAdminMonitorIfOpen()` 改為檢查 `appState.adminModalOpen`，修復總控台停留在「👥 玩家狀態」分頁關閉後，開啟其他遊戲彈窗時被心跳或遠端同步自動重開並覆蓋畫面的問題。
+
 ## [V1.5.3] — 2026-12-16
 
 **實戰加固版。** 依 `V1.5.2` 多 context 實測報告（`bug_addV2`）核實並修復 13 項 Bug 與 1 項時間戳遺漏（`N-03`）：
