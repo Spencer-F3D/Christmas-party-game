@@ -98,8 +98,13 @@ public class CredMan {
 function Invoke-Deploy {
     param([string]$RepoRoot, [string]$Message, [string]$CommitUser, [string]$CommitEmail)
     Push-Location $RepoRoot
+    $prevEap = $ErrorActionPreference
+    # PowerShell 5.1 在 $ErrorActionPreference='Stop' 時，會把原生指令（git）寫到 stderr 的
+    # 正常訊息（例如 LF/CRLF 警告、git push 進度）當成終止例外。改為 Continue 並嚴格檢查 $LASTEXITCODE。
+    $ErrorActionPreference = 'Continue'
     try {
         git add -A 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'git add 失敗' }
         $hasChanges = (git status --porcelain | Out-String).Trim() -ne ''
         if (-not $hasChanges) { Write-Host '沒有新的改動，直接推送現有內容…' }
         git -c "user.name=$CommitUser" -c "user.email=$CommitEmail" commit -q -m $Message 2>&1 | Out-Null
@@ -141,5 +146,8 @@ function Invoke-Deploy {
         # 顯示「可能還在進行」，而不是斬釘截鐵地說已上線。
         Write-Host '（等待逾時 —— 網站通常已在上線中，稍後重新整理頁面確認。）' -ForegroundColor Yellow
         return $false
-    } finally { Pop-Location }
+    } finally {
+        $ErrorActionPreference = $prevEap
+        Pop-Location
+    }
 }
