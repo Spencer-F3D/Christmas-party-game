@@ -24,7 +24,8 @@ export function openAdminAuthModal() {
 }
 
 export function refreshAdminMonitorIfOpen() {
-  if (appState.isAdmin && !document.getElementById('modalBackdrop').classList.contains('is-hidden') && appState.adminActiveTab === 'monitor') {
+  const backdrop = document.getElementById('modalBackdrop');
+  if (appState.isAdmin && appState.adminModalOpen && backdrop && !backdrop.classList.contains('is-hidden') && appState.adminActiveTab === 'monitor') {
     openAdminConsoleModal('monitor');
   }
 }
@@ -297,7 +298,7 @@ export function openAdminConsoleModal(tabOverride = null) {
     `;
   }
 
-  openModal('⚙️ 主持人管理員總控台', `${tabsHtml}${bodySection}`);
+  openModal('⚙️ 主持人管理員總控台', `${tabsHtml}${bodySection}`, { isAdminConsole: true });
 }
 
 export function runUiSelfCheck() {

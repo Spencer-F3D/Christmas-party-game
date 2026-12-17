@@ -26,7 +26,8 @@ export function switchExclusiveView(viewId) {
   window.scrollTo(0, 0);
 }
 
-export function openModal(title, bodyHtml) {
+export function openModal(title, bodyHtml, options = {}) {
+  appState.adminModalOpen = Boolean(options?.isAdminConsole);
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalBody').innerHTML = bodyHtml;
   document.getElementById('modalBackdrop').classList.remove('is-hidden');
@@ -34,6 +35,7 @@ export function openModal(title, bodyHtml) {
 
 export function closeModal() {
   stopCameraScanner();
+  appState.adminModalOpen = false;
   document.getElementById('modalBackdrop').classList.add('is-hidden');
 }
 

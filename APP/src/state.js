@@ -21,6 +21,7 @@ export const appState = {
   isSoloTestActive: false,
   _preSoloSnapshot: null,
   adminActiveTab: 'roles',
+  adminModalOpen: false,
   monitorFilter: 'all',
   cheatScanUnlocked: false,
   bloodMoon: false,
