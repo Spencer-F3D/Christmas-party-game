@@ -269,16 +269,25 @@ document.addEventListener('click', (e) => {
           showToast('☠️ 你已倒地，無法對他人施毒');
           return;
         }
-        const maxNum = appState.totalPlayers || 20;
-        const prefill = appState.scannedTargetNum || '';
+        const maxNum = appState.totalPlayers || MAX_PLAYERS;
+        const scannedNum = appState.scannedTargetNum;
+        const fromScanner = target.dataset.fromScanner === '1';
+        if (!fromScanner || !Number.isInteger(scannedNum) || scannedNum < 1 || scannedNum > maxNum) {
+          openModal(`☠️ 施用劇毒：${item.name}`, `
+            <p style="font-size:0.84rem; color:var(--text-muted);">${item.desc || '對目標玩家種下劇毒。'}</p>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin:10px 0;">施放毒藥必須先掃描目標玩家的背號 QR Code，再於面對面互動視窗發動。</p>
+            <button type="button" class="btn btn-evil btn-block" data-action="open-scanner" data-scan-mode="game">
+              📷 開啟掃碼器掃描目標 QR Code
+            </button>
+          `);
+          return;
+        }
+        const padded = String(scannedNum).padStart(2, '0');
         openModal(`☠️ 施用劇毒：${item.name}`, `
           <p style="font-size:0.84rem; color:var(--text-muted);">${item.desc || '對目標玩家種下劇毒。'}</p>
-          <div style="margin:10px 0;">
-            <label class="field-label" for="poisonTargetInput">目標背號（1 ～ ${maxNum}）</label>
-            <input type="number" id="poisonTargetInput" min="1" max="${maxNum}" value="${prefill}" placeholder="輸入要施毒的背號..." />
-          </div>
-          <button type="button" class="btn btn-evil btn-block" data-action="confirm-use-poison" data-item-id="${item.id}">
-            ☠️ 確認對目標施毒
+          <p style="font-size:0.86rem; margin:10px 0;">確定對掃描目標 <strong>#${padded} 號玩家</strong> 施用【${item.name}】嗎？</p>
+          <button type="button" class="btn btn-evil btn-block" data-action="confirm-use-poison" data-item-id="${item.id}" data-target="PLAYER_${padded}">
+            ☠️ 確認對 #${padded} 號施毒
           </button>
         `);
         return;
@@ -327,10 +336,10 @@ document.addEventListener('click', (e) => {
       const idx = p.inventory.findIndex(i => i.id === itemId && i.qty > 0);
       if (idx === -1) return;
       const item = p.inventory[idx];
-      const rawNum = (document.getElementById('poisonTargetInput')?.value || '').trim();
-      const parsedNum = parseInt(rawNum, 10);
-      if (!Number.isInteger(parsedNum) || parsedNum < 1 || parsedNum > (appState.totalPlayers || MAX_PLAYERS)) {
-        showToast('⚠️ 請輸入有效的目標背號');
+      const targetCode = target.dataset.target || '';
+      const parsedNum = parseInt(targetCode.split('_')[1], 10);
+      if (!Number.isInteger(parsedNum) || appState.scannedTargetNum !== parsedNum || parsedNum < 1 || parsedNum > (appState.totalPlayers || MAX_PLAYERS)) {
+        showToast('📷 請先掃描對方背號 QR Code 再施用毒藥！');
         return;
       }
       const padded = String(parsedNum).padStart(2, '0');

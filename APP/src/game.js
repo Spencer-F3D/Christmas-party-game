@@ -2486,7 +2486,7 @@ export function openScannedPlayerInteractionModal(targetNumRaw) {
   const poisonItems = p.inventory.filter(i => i.qty > 0 && (i.id === 'poison_vial' || i.id === 'super_poison_pill'));
   const poisonSectionHtml = (poisonItems.length > 0 && targetActive && p.hp > 0)
     ? `<div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">
-         ${poisonItems.map(pi => `<button type="button" class="btn btn-evil btn-sm btn-block" data-action="use-item" data-item-id="${pi.id}">☠️ 施用【${pi.name}】（持有 ${pi.qty}）</button>`).join('')}
+         ${poisonItems.map(pi => `<button type="button" class="btn btn-evil btn-sm btn-block" data-action="use-item" data-item-id="${pi.id}" data-from-scanner="1">☠️ 施用【${pi.name}】（持有 ${pi.qty}）</button>`).join('')}
        </div>`
     : '';
 
