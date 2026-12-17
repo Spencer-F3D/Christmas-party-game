@@ -13,10 +13,10 @@
 // 改完記得 commit + push，GitHub Pages 才會生效。
 
 // ⚙️ 管理員總控台（主持人专用：配置人數、單人測試、血月、列印 QR、自檢）
-export const ADMIN_PASSWORD = 'isvbadmin';
+export const ADMIN_PASSWORD = 'ismvolleyball';
 
 // ⚡ 快捷掃碼解鎖（跳過遊戲內限制的測試掃碼模式）
-export const CHEAT_SCAN_PASSWORD = 'cheatscan';
+export const CHEAT_SCAN_PASSWORD = 'xx97wcyq79';
 
 // 🔥 八門長生陣破陣真言（6 位，忠良陣營的最終勝利碼）
-export const ALTAR_MANTRA = '168415';
+export const ALTAR_MANTRA = '388593';
