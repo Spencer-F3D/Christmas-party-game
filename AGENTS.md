@@ -1,7 +1,7 @@
 # AGENTS.md — 《崑崙迷陣：長生劫》專案交接上下文
 
 > 本檔供 Antigravity / DSH / Claude Code / Cursor 等 agent 在修改本專案檔案時自動載入。
-> 內容依實際掃描工作區（2026-12-18，`V1.5.8`）撰寫；無法從工作區確認者標「待確認」。
+> 內容依實際掃描工作區（2026-12-18，`V1.5.9`）撰寫；無法從工作區確認者標「待確認」。
 > 改任何程式碼前請先讀 «README.md»（給非技術讀者）與 «dev/README-技術.md»（技術總覽）。
 
 ---
@@ -98,7 +98,7 @@
 | 主題根 | `APP/src/sync.js:38` `TOPIC_ROOT` | `kunlun-maze/v2` |
 | 房間殘留期限 | `APP/src/sync.js:42` `STALE_ROOM_MS` | 6 小時 |
 | 預設房號／人數 | `APP/src/state.js:5,14` | `KL2026`／20 人 |
-| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.8` |
+| 版本號 | `APP/src/version.js:4`、`dev/package.json`、`dev/CHANGELOG.md` | `V1.5.9` |
 
 - **部署身分**：`deploy.sh` 用 `gh` CLI（需先 `gh auth login`）；`deploy_cli.ps1` 指定 commit user `Spencer-F3D` / `kanhf28@gmail.com`。
 - **重要**：密碼勿直接手改 `secrets.js`，建議走 `change_passwords.py`（具備格式校驗與模板轉義防護；文件已不再寫死明文密碼）。
@@ -125,16 +125,16 @@
 
 ## 8. 目前開發進度
 
-- **目前版本**：`V1.5.8`（秘谷冷卻與寶甲強化版），2026-12-18。
+- **目前版本**：`V1.5.9`（會話重連與寬限強化版），2026-12-18。
 - **git 近期提交**（新→舊）：
+  - `de9ee22` V1.5.8 秘谷冷卻與寶甲強化版：同步版本號與文件
+  - `4189fc5` V1.5.8 百草谷 3 分鐘冷卻、高級防具加血與移除掃碼手動輸入
   - `2524e12` V1.5.7 古玉機制與版面淨化版：同步版本號與文件
   - `e9442e7` V1.5.7 調整皇帝血量、高階異獸與方士古玉掉落並隱藏介面 QR 代碼文字
   - `a37313a` V1.5.6 毒藥施放掃碼強制版：同步版本號與文件
-  - `5aa618d` V1.5.6 強制毒藥道具須先掃描目標背號 QR Code
-  - `134d160` V1.5.5 對人技能掃碼強制版：同步版本號與文件
-- **最新變更重點（V1.5.8）**：
-  - 百草神農秘谷改為每人獨立 3 分鐘冷卻（`lastHerbValleyTime`）；高階防具 `dragon_plate` 穿戴後加防禦 +3 且加血量上限 +2（初、中階不加血）；移除掃碼介面 `#manualCodeInput` 手動輸入框與 `submit-manual-scan`。
-- **靜態檢查現況**：`check_all.py` 六關全綠（15 模組解析、64 DOM id、版本三處 `V1.5.8`、60 action、13 QR）、`check-imports.mjs` 全過。
+- **最新變更重點（V1.5.9）**：
+  - 新增 `APP/src/session.js`（`sessionStorage` 固定 `playerId`／`reconnectToken` 與 URL `?room=` 同步）；頁面重整自動發送 `REJOIN_ROOM` 還原對局並跳過大廳；新增 25 秒 `DISCONNECT_GRACE_MS` 斷線寬限期（`pagehide` 保留狀態、防搶位、超時標記 `kicked`）；九轉回春丹價格提高 20（18G → 38G）。
+- **靜態檢查現況**：`check_all.py` 六關全綠（16 模組解析、64 DOM id、版本三處 `V1.5.9`、60 action、13 QR）、`check-imports.mjs` 全過。
 - **工作區狀態**：乾淨（無未提交變更）。
 
 ## 9. 未完成事項
@@ -153,7 +153,7 @@
 5. **`dev/original/` 單檔是壞的**（報到崩潰），僅供對照，勿部署。
 6. **主題頻道 `kunlun-maze/v2`**：舊版頁面若仍線上污染新局，把 `TOPIC_ROOT` 升 `v3` 即可整體隔離，不必關舊頁。
 7. **同機多分頁測同步不準**：`BroadcastChannel` 會互相補狀態，遮住壞掉的 MQTT 路徑。要用隔離瀏覽器 context（一般＋無痕或兩 profile）驗證雲端同步。
-8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.8`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
+8. **手冊／文件版本漂移**：`README.md` 標題與 `index.html:26` 靜態徽章已同步為 `V1.5.9`，但 `dev/README-技術.md` 部分舊章節仍殘留 V1.2.x／V1.3.x 字樣。
 
 ## 11. 重要設計決策
 

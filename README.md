@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.5.8
+# 《崑崙迷陣：長生劫》V1.5.9
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -348,6 +348,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.5.8**（秘谷冷卻與寶甲強化版）· 2026-12-18
-百草神農秘谷改為每人獨立 3 分鐘冷卻；高階防具【高階・玄武鎮岳鎧】穿戴後增加血量上限 +2 與防禦 +3（初中階防具維持僅加防禦）；移除所有掃碼介面的手動輸入代碼框（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
+**V1.5.9**（會話重連與寬限強化版）· 2026-12-18
+新增分頁獨立 `sessionStorage` 固定 `playerId`／`reconnectToken` 與 URL `?room=` 記憶、頁面載入自動 `REJOIN_ROOM` 還原對局、25 秒斷線寬限期，並將九轉回春丹價格提高 20（18G → 38G）（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

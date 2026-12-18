@@ -2,6 +2,21 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.9] — 2026-12-18
+
+**會話重連與寬限強化版。**
+
+### 新增與變更
+
+- **固定玩家身份與分頁會話記憶（`APP/src/session.js`、`APP/src/state.js`、`APP/src/main.js`、`APP/src/game.js`）**：
+  - 使用 `sessionStorage`（每個分頁獨立，同機雙開測試互不干擾）儲存由 `crypto.randomUUID()` 生成的固定 `playerId`、`reconnectToken`、房號、背號與姓名，並同步寫入 URL `?room=` 參數。
+- **頁面載入自動重連（`APP/src/main.js`、`APP/src/sync.js`、`APP/src/game.js`）**：
+  - `initApp()` 偵測到 URL 房間與 `sessionStorage` 內有效會話時，跳過空白大廳直接發送 `REJOIN_ROOM` 與快照請求，驗證 `playerId` 與 `reconnectToken` 通過後自動還原對局狀態或候陣狀態。
+- **斷線寬限期（`APP/src/sync.js`、`APP/src/game.js`、`APP/src/admin.js`）**：
+  - 設定 `DISCONNECT_GRACE_MS = 25000`（25 秒）；`pagehide` 離開／刷新時發布 `connectionState: 'disconnected'` 與 `graceUntil` 保留完整資料，不立即踢除；寬限期內阻擋他人搶位，同 `playerId + reconnectToken` 重連則取消計時器恢復在線，超時後標記為 `kicked` 並釋放占位；總控台同步顯示斷線保留倒數。
+- **道具價格調整（`APP/src/data.js`、`APP/src/game.js`、`APP/src/admin.js`）**：
+  - 【九轉回春丹】（`heal_pill`）價格提高 20（由 `18` G 調整為 `38` G）。
+
 ## [V1.5.8] — 2026-12-18
 
 **秘谷冷卻與寶甲強化版。**
