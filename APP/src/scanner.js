@@ -531,9 +531,9 @@ export function openScannerModal(scanMode = 'game') {
 
   const allowManualPlayer = (scanMode === 'checkin' || appState.cheatScanUnlocked);
   const manualHintHtml = allowManualPlayer
-    ? '亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）或玩家背號（<code>PLAYER_01</code>～<code>40</code>）：'
-    : '亦可手動輸入場地代碼（如 <code>SITE_HERB_VALLEY</code>、<code>SITE_MERCHANT</code>、<code>SITE_STELE_1</code>～<code>4</code>、<code>HINT_STELE_1</code>～<code>4</code>、<code>SITE_ALTAR</code>）；玩家背號須使用鏡頭或拍照掃描 QR Code：';
-  const manualPlaceholder = allowManualPlayer ? '請輸入現場代碼或背號' : '請輸入現場場地代碼';
+    ? '若無法使用鏡頭，可手動輸入主持人提供的現場代碼或玩家背號代碼：'
+    : '請使用鏡頭或拍照掃描 QR Code；若無法掃描，可輸入主持人提供的現場場地代碼：';
+  const manualPlaceholder = allowManualPlayer ? '請輸入代碼' : '請輸入現場代碼';
 
   openModal('📷 掃描現場 QR Code / 輸入代碼', `
     <div class="camera-viewport">
@@ -593,7 +593,7 @@ export async function handleScannedCode(rawCode, scanMode = 'game') {
       closeModal();
       checkinPlayer(`PLAYER_${String(seatNum).padStart(2, '0')}`);
     } else {
-      openModal('⚠️ 報到無效', `<p>報到請掃描本場有效的玩家背號 QR 碼（<code>PLAYER_01</code> ～ <code>PLAYER_${String(appState.totalPlayers || MAX_PLAYERS).padStart(2, '0')}</code>）。</p>`);
+      openModal('⚠️ 報到無效', `<p>報到請掃描本場有效的玩家背號 QR 碼（#01 ～ #${String(appState.totalPlayers || MAX_PLAYERS).padStart(2, '0')} 號）。</p>`);
     }
     return;
   }

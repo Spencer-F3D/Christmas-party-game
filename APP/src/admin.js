@@ -257,11 +257,11 @@ export function openAdminConsoleModal(tabOverride = null) {
     `;
   } else if (activeTab === 'tools') {
     const previewOptions = [
-      ...SITE_STATIONS.map(s => `<option value="${s.code}">${s.name} (${s.code})</option>`),
-      ...HINT_QR_LIST.map(h => `<option value="${h.code}">${h.title} (${h.code})</option>`),
+      ...SITE_STATIONS.map(s => `<option value="${s.code}">${s.name}</option>`),
+      ...HINT_QR_LIST.map(h => `<option value="${h.code}">${h.title}</option>`),
       ...Array.from({ length: 40 }, (_, i) => {
         const num = String(i + 1).padStart(2, '0');
-        return `<option value="PLAYER_${num}">#${num} 號玩家背號 (PLAYER_${num})</option>`;
+        return `<option value="PLAYER_${num}">#${num} 號玩家背號</option>`;
       })
     ].join('');
 
@@ -288,7 +288,7 @@ export function openAdminConsoleModal(tabOverride = null) {
         </div>
         <div id="adminQrPreviewBox" style="text-align:center; background:#ffffff; color:#0f172a; padding:10px; border-radius:8px;">
           ${renderQrSvg('SITE_ALTAR', 148)}
-          <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">SITE_ALTAR</div>
+          <div style="font-weight:900; font-size:0.85rem; margin-top:4px;">崑崙八門總祭壇</div>
         </div>
       </div>
 
@@ -488,7 +488,6 @@ export function renderPrintPlayerQrPages(rangeOverride = null) {
           <div style="font-size:0.7rem; font-weight:700; color:#475569;">崑崙迷陣：長生劫</div>
           <div style="font-size:1.35rem; font-weight:900; line-height:1.1; margin:2px 0;">#${num}</div>
           <div class="qr-matrix-box">${renderQrSvg(code, 104)}</div>
-          <div style="font-family:monospace; font-size:0.76rem; font-weight:800;">${code}</div>
         </div>
       `;
     }
@@ -513,7 +512,6 @@ export function renderPrintSiteQrPage() {
       </div>
       <div class="qr-matrix-box">${renderQrSvg(s.code, 152)}</div>
       <div>
-        <div style="font-family:monospace; font-size:0.95rem; font-weight:900;">${s.code}</div>
         <div style="font-size:0.76rem; color:#475569; margin-top:4px;">${s.sub}</div>
       </div>
     </div>
@@ -526,7 +524,7 @@ export function renderPrintHintQrPage() {
   const titleEl = document.getElementById('printSiteQrTitle');
   const subEl = document.getElementById('printSiteQrSubtitle');
   if (titleEl) titleEl.textContent = '🖨️ 4 張四象殘碑提示碑文標準 QR 碼海報列印頁';
-  if (subEl) subEl.textContent = 'ISO/IEC 18004 標準 QR 碼・張貼於場地各處供玩家掃碼取得破題線索（HINT_STELE_1～4）';
+  if (subEl) subEl.textContent = 'ISO/IEC 18004 標準 QR 碼・張貼於場地各處供玩家掃碼取得破題線索';
   const container = document.getElementById('printSiteQrContent');
   container.innerHTML = HINT_QR_LIST.map(h => `
     <div class="site-qr-card">
@@ -536,7 +534,6 @@ export function renderPrintHintQrPage() {
       </div>
       <div class="qr-matrix-box">${renderQrSvg(h.code, 152)}</div>
       <div>
-        <div style="font-family:monospace; font-size:0.95rem; font-weight:900;">${h.code}</div>
         <div style="font-size:0.76rem; color:#475569; margin-top:4px;">${h.sub}</div>
       </div>
     </div>

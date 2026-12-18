@@ -107,11 +107,12 @@ document.addEventListener('change', (e) => {
   }
   if (e.target && e.target.id === 'adminQrPreviewSelect') {
     const code = e.target.value || 'KUNLUN_EXPLORE';
+    const label = e.target.options?.[e.target.selectedIndex]?.textContent || '';
     const box = document.getElementById('adminQrPreviewBox');
     if (box) {
       box.innerHTML = `
         ${renderQrSvg(code, 148)}
-        <div style="font-family:monospace; font-weight:900; font-size:0.85rem; margin-top:4px;">${escapeHtml(code)}</div>
+        <div style="font-weight:900; font-size:0.85rem; margin-top:4px;">${escapeHtml(label)}</div>
       `;
     }
   }

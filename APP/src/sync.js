@@ -1324,8 +1324,9 @@ export function damageRemoteSeat(seatCode, rawAmount, sourceLabel = '技能傷�
   if (debuff) {
     patch.debuffs = Array.from(new Set([...(prev.debuffs || []), debuff]));
   }
+  const fangshiKilled = (prev.roleId === 'ROLE_FANGSHI' && (prev.hp || 0) > 0 && nextHp === 0);
   const shard = applyRemoteSeatPatch(seatCode, patch);
-  return { outcome: 'hit', dmg, shard };
+  return { outcome: 'hit', dmg, fangshiKilled, shard };
 }
 
 export function getSyncDiagnostics() {

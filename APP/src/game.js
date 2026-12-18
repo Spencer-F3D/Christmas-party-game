@@ -929,6 +929,24 @@ export function openRoleSkillModal() {
  * M1：目標存在性檢查放在扣冷卻「之前」——與其扣了再退回，不如根本不扣，
  * 連 processActionDebuffTick 的負面狀態結算也一併跳過，語意最乾淨。
  */
+function grantFangshiRelicIfKilled(res, targetNum) {
+  if (!res?.fangshiKilled) return '';
+  const p = appState.player;
+  if (!p || p.inventory.some(i => i.id === 'relic_jade')) return '';
+  addInventoryItem({
+    id: 'relic_jade',
+    name: '🟢 崑崙古玉',
+    category: 'trinket',
+    atk: 0,
+    def: 1,
+    price: 90,
+    qty: 1,
+    desc: '【隨身道具】擊殺方士掉落的上古玉髓，防禦力 +1。可與陣眼核心互相替代作為破陣線索。'
+  });
+  pushLog(`🔮 你擊殺了方士（#${targetNum} 號），奪得【崑崙古玉】×1！`);
+  return '<p style="color:#86efac; font-weight:700;">🟢 擊殺方士！從其身上奪得【崑崙古玉】×1（已放入行囊，可作為破陣核心線索）！</p>';
+}
+
 export async function executeRoleSkill(presetTargetNum = null) {
   if (guardGameNotOver()) return;
   const p = appState.player;
@@ -1107,10 +1125,11 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
         body: `<p><strong>#${targetNum} 號玩家</strong> 身前現出【忠魂護駕】屏障，由 <strong>#${res.guardNum} 號</strong> 代扛本次攻擊（目標未受【心神不寧】）。</p>`
       };
     }
+    const relicNote = grantFangshiRelicIfKilled(res, targetNum);
     pushLog(`🛡️ 巡城尉以【鐵鎖緝拿】壓制 #${targetNum} 號（-${res?.dmg ?? 1} 血・心神不寧）。`);
     return {
       title: '🛡️ 鐵鎖緝拿',
-      body: `<p>鐵鎖已鎖定 <strong>#${targetNum} 號玩家</strong>，造成 ${res?.dmg ?? 1} 點壓制傷害並施加【心神不寧】。</p>`
+      body: `<p>鐵鎖已鎖定 <strong>#${targetNum} 號玩家</strong>，造成 ${res?.dmg ?? 1} 點壓制傷害並施加【心神不寧】。</p>${relicNote}`
     };
   }
 
@@ -1149,10 +1168,11 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
         body: `<p>你撲咬 <strong>#${targetNum} 號玩家</strong>，由護衛 <strong>#${res.guardNum} 號</strong> 代為承受 ${res.guardDmg} 點傷害（自身 +1 ❤️）。</p>`
       };
     }
+    const relicNote = grantFangshiRelicIfKilled(res, targetNum);
     pushLog(`🐺【孤狼嗜血】猛襲 #${targetNum} 號（-${res?.dmg ?? 3} 血）並吸取 1 點體力。`);
     return {
       title: '🐺 孤狼嗜血',
-      body: `<p>你撕咬 <strong>#${targetNum} 號玩家</strong>（造成 ${res?.dmg ?? 3} 點傷害）並吸取了 1 點體力（自身 +1 ❤️）。</p>`
+      body: `<p>你撕咬 <strong>#${targetNum} 號玩家</strong>（造成 ${res?.dmg ?? 3} 點傷害）並吸取了 1 點體力（自身 +1 ❤️）。</p>${relicNote}`
     };
   }
 
@@ -1183,10 +1203,11 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
         body: `<p><strong>#${targetNum} 號玩家</strong> 由護衛 <strong>#${res.guardNum} 號</strong> 代扛了本次咒力傷害（目標未受【${debuffLabel}】）。</p>`
       };
     }
+    const relicNote = grantFangshiRelicIfKilled(res, targetNum);
     pushLog(`🔮【${role.skillName}】已對 #${targetNum} 號生效（-${res?.dmg ?? curseDmg} 血・${debuffLabel}）。`);
     return {
       title: `🔮【${role.skillName}】`,
-      body: `<p>咒力已附著於 <strong>#${targetNum} 號玩家</strong>：${role.id === 'ROLE_POISON_LORD' ? '身中【崑崙奇毒】，每次行動損血。' : '陷入【心神不寧】，行動受限。'}</p>`
+      body: `<p>咒力已附著於 <strong>#${targetNum} 號玩家</strong>：${role.id === 'ROLE_POISON_LORD' ? '身中【崑崙奇毒】，每次行動損血。' : '陷入【心神不寧】，行動受限。'}</p>${relicNote}`
     };
   }
 
@@ -1210,11 +1231,12 @@ async function resolveSkillEffect(role, targetNum, targetSc, targetRole, targetD
         body: `<p>你對 <strong>#${targetNum} 號玩家</strong> 發動狙擊，但被 <strong>#${res.guardNum} 號</strong> 以【忠魂護駕】代扛了 <strong>${res.guardDmg} 點</strong> 傷害！</p>${counterBtnHtml}`
       };
     }
+    const relicNote = grantFangshiRelicIfKilled(res, targetNum);
     const actualDmg = res?.dmg ?? dmg;
     pushLog(`🗡️【${role.skillName}】對 #${targetNum} 號造成 ${actualDmg} 點致命傷害。`);
     return {
       title: `🗡️【${role.skillName}】`,
-      body: `<p>你對 <strong>#${targetNum} 號玩家</strong> 造成 <strong>${actualDmg} 點</strong> 傷害（已同步到對方畫面）。</p>${counterBtnHtml}`
+      body: `<p>你對 <strong>#${targetNum} 號玩家</strong> 造成 <strong>${actualDmg} 點</strong> 傷害（已同步到對方畫面）。</p>${relicNote}${counterBtnHtml}`
     };
   }
 
@@ -1547,7 +1569,7 @@ export function openBeastHuntModal() {
           <div style="font-size:0.74rem; color:var(--text-muted);">${b.desc}</div>
           <div style="font-size:0.72rem; margin-top:3px;">
             ${winRateHtml}（推薦戰力 ${b.recPower}）・賞銀 ${b.rewardGold} G
-            ${b.dropRelic ? '・掉【崑崙古玉】' : ''}${b.dropVenom ? '・掉毒蟲' : ''}${b.dropHerb ? '・掉靈草' : ''}
+            ${b.dropHealPill ? '・掉【九轉回春丹】' : ''}${b.dropVenom ? '・掉毒蟲' : ''}${b.dropHerb ? '・掉靈草' : ''}
           </div>
         </div>
         <button type="button" class="btn ${(disguised || winPct >= 50) ? 'btn-evil' : 'btn-dark'} btn-sm"
@@ -1612,9 +1634,9 @@ export async function huntBeast(tierKey) {
       addInventoryItem({ id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: beast.dropVenom, desc: '煉毒／解毒材料（行商固定回收 16G）。' });
       drops.push(`毒蟲 ×${beast.dropVenom}`);
     }
-    if (beast.dropRelic) {
-      addInventoryItem({ id: 'relic_jade', name: '🟢 崑崙古玉', category: 'trinket', atk: 0, def: 1, price: 90, qty: 1, desc: '【隨身道具】上古玉髓，防禦力 +1。可與陣眼核心互相替代作為破陣線索。' });
-      drops.push('崑崙古玉 ×1');
+    if (beast.dropHealPill) {
+      addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
+      drops.push('九轉回春丹 ×1');
     }
     let grazeNote = '';
     if (power < beast.recPower + 1 && Math.random() < 0.45) {
@@ -2279,7 +2301,7 @@ export function verifyAltarMantra() {
     return;
   }
   if (!hasCore && !hasRelic) {
-    openModal('🚫 缺少陣眼核心', '<p>需先從方士身上奪得【崑崙陣眼核心】（或持有【崑崙古玉】作為替代線索）。</p>');
+    openModal('🚫 缺少陣眼核心', '<p>需先擊敗方士奪得【崑崙古玉】或持有【崑崙陣眼核心】。</p>');
     return;
   }
 
