@@ -2,6 +2,19 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.8] — 2026-12-18
+
+**秘谷冷卻與寶甲強化版。**
+
+### 變更
+
+- **百草神農秘谷獨立 3 分鐘冷卻（`APP/src/state.js`、`APP/src/game.js`、`APP/src/admin.js`、`APP/src/data.js`、`APP/index.html`）**：
+  - 新增 `appState.lastHerbValleyTime`，`handleHerbValleySite()` 改為每人獨立 `180` 秒（3 分鐘）冷卻，不再與探索點（30 秒）共用計時器。
+- **高階防具加血與防禦（`APP/src/data.js`、`APP/src/game.js`、`APP/src/sync.js`、`APP/src/main.js`）**：
+  - 【高階・玄武鎮岳鎧】（`dragon_plate`）穿戴時除了防禦 +3 之外，透過 `applyHpBonusToggle()` 同步增加血量上限 +2 與當前體力（卸下時扣回並保留差額防止重複穿脫刷血，跨裝置同步 `armorHpBonusApplied`／`armorBonusHp`）；初階與中階防具維持僅加防禦。
+- **移除掃碼手動輸入代碼框（`APP/src/scanner.js`、`APP/src/main.js`、`APP/src/actions.js`）**：
+  - 移除 `openScannerModal()` 內的 `#manualCodeInput` 與 `submit-manual-scan` 按鈕，並同步更新 `actions.js` 與 `main.js`，一律使用鏡頭掃描或拍照／選圖解碼。
+
 ## [V1.5.7] — 2026-12-18
 
 **古玉機制與版面淨化版。**
