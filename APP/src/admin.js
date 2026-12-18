@@ -180,7 +180,13 @@ export function openAdminConsoleModal(tabOverride = null) {
       } else {
         const actualRole = ROLES[rp.roleId] || assignedRole;
         const onlineSec = Math.max(0, Math.floor((Date.now() - (rp.lastSeen || Date.now())) / 1000));
-        const statusDot = onlineSec < 90 ? '🟢 在線' : `🟡 ${onlineSec}s前`;
+        let statusDot = onlineSec < 90 ? '🟢 在線' : `🟡 ${onlineSec}s前`;
+        if (rp.connectionState === 'kicked') {
+          statusDot = '🔴 斷線超時離線';
+        } else if (rp.connectionState === 'disconnected') {
+          const graceRemain = Math.max(0, Math.ceil(((rp.graceUntil || 0) - Date.now()) / 1000));
+          statusDot = graceRemain > 0 ? `🟡 斷線保留中（剩 ${graceRemain}s）` : '🔴 斷線超時';
+        }
         cards.push(`
           <div class="monitor-card ${isDead ? 'dead' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
@@ -403,7 +409,7 @@ export function launchSoloTestFromAdmin() {
 
   const soloMaxHp = role.id === 'ROLE_MILITIA' ? role.maxHp + 2 : role.maxHp;
   const soloInv = [
-    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 2, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
+    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 38, qty: 2, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
     { id: 'herb', name: '🌿 崑崙靈草', category: 'material', price: 12, qty: 3, desc: '煉藥材料（行商固定回收 12G）。' },
     { id: 'venom', name: '🦂 異域毒蟲', category: 'material', price: 16, qty: 3, desc: '煉毒／解毒材料（行商固定回收 16G）。' },
     { id: 'altar_core', name: '🔮 崑崙陣眼核心', category: 'key', price: 0, qty: 1, untradeable: true, desc: '破陣核心法器！' }

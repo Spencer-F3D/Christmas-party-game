@@ -6,11 +6,13 @@ import { checkinPlayer, populateSeatDropdown, pushLog, renderGameView,
          computeRoleStats, openCraftFurnaceModal, openRoleSkillModal, executeRoleSkill,
          plantTrapAtSite, openBeastHuntModal, huntBeast, executeEmperorDecree,
          onDragonMaskEquipped, applyDamage, guardGameNotOver, isActiveTargetPlayer,
-         getItemSellPrice, hasTalent } from './game.js';
+         getItemSellPrice, hasTalent, tryResolvePendingRejoin } from './game.js';
 import { initSyncEngine, subscribeToRoom, pushRoomStateToSync, applyRoomDocData,
          schedulePlayerStateSync, sendAdminPlayerAction, updateRoomStatusBanner,
          getSyncDiagnostics, applyRemoteSeatPatch, clearWaitingSeatPresence,
-         nextRemoteEventTs } from './sync.js';
+         nextRemoteEventTs, sendRejoinRoomRequest } from './sync.js';
+import { loadSessionData, getOrCreatePlayerIdentity, clearSessionSeat,
+         readRoomFromUrl, writeRoomToUrl, sanitizeRoomId } from './session.js';
 import { startCameraScanner, toggleCameraTorch,
          openScannerModal, handleScannedCode } from './scanner.js';
 import { openAdminAuthModal, openAdminConsoleModal, runUiSelfCheck,
@@ -52,27 +54,61 @@ function applyVersionBadge() {
   document.title = `《崑崙迷陣：長生劫》${APP_VERSION}`;
 }
 
-function initApp() {
+async function initApp() {
   applyVersionBadge();
-  // 起手先算一份「本機共識牌」：用房間號＋職業配置當種子，
-  // 全場每支手機算出的結果都一樣，所以即使同步還沒接上也能開始報到。
-  // 主持人在總控台按「重新發牌」後，線上權威牌會蓋掉這一份。
-  applyLocalFallbackDeal();
-  switchExclusiveView('lobbyView');
-  initSyncEngine();
 
-  // 現場除錯用：F12 可查目前連線與發牌狀態，不必翻找 console。
-  // 只暴露唯讀診斷與幾個安全的操作，不暴露可以亂改牌的入口。
-  // L9：移除 deal。原先 window.__KL.deal 直接指向 dealRolesAuthoritative，
-  // 任何人打開 F12 輸入一行就能以主持人身分重發權威牌（蓋掉全場身分、
-  // 換職業、清技能冷卻），等於繞過總控台密碼。發牌的正規入口只剩
-  // 總控台按鈕（有密碼保護）；唯讀的 state / diagnostics / version 保留，
-  // 現場除錯不受影響。
+  const urlRoom = readRoomFromUrl();
+  const sess = loadSessionData();
+  const identity = getOrCreatePlayerIdentity();
+  appState.playerId = identity.playerId;
+  appState.reconnectToken = identity.reconnectToken;
+
+  const targetRoom = urlRoom || (sess.roomId ? sanitizeRoomId(sess.roomId) : 'KL2026');
+  appState.roomId = targetRoom;
+  const roomInputEl = document.getElementById('lobbyRoomInput');
+  if (roomInputEl) roomInputEl.value = targetRoom;
+  writeRoomToUrl(targetRoom);
+
+  applyLocalFallbackDeal();
+
+  const canAutoRejoin = Boolean(
+    sess.playerId && sess.reconnectToken && sess.seatCode && sess.name
+    && sanitizeRoomId(sess.roomId) === targetRoom
+  );
+
+  if (canAutoRejoin) {
+    appState.pendingRejoin = {
+      roomId: targetRoom,
+      seatCode: sess.seatCode,
+      name: sess.name,
+      playerId: sess.playerId,
+      reconnectToken: sess.reconnectToken,
+      startedAt: Date.now()
+    };
+    const tag = document.getElementById('waitingRoomTag');
+    if (tag) tag.textContent = `房間 ${targetRoom}`;
+    const line = document.getElementById('waitingSeatLine');
+    if (line) line.textContent = `正在自動重連 #${sess.seatCode.replace('PLAYER_', '')} 號（${sess.name}）…`;
+    const status = document.getElementById('waitingDealStatus');
+    if (status) status.innerHTML = '<span>🔄 驗證玩家身份並拉取房間最新狀態中…</span>';
+    switchExclusiveView('waitingView');
+  } else {
+    switchExclusiveView('lobbyView');
+  }
+
   window.__KL = {
     state: appState,
     diagnostics: getSyncDiagnostics,
     version: APP_VERSION
   };
+
+  await initSyncEngine();
+  if (appState.pendingRejoin) {
+    sendRejoinRoomRequest(appState.pendingRejoin);
+    setTimeout(() => {
+      if (appState.pendingRejoin) tryResolvePendingRejoin();
+    }, 3500);
+  }
 }
 
 function syncRoleCountsAfterEdit() {
@@ -146,10 +182,12 @@ document.addEventListener('click', (e) => {
     } else if (action === 'checkin-submit') {
       checkinPlayer();
     } else if (action === 'back-to-lobby') {
+      appState.pendingRejoin = null;
       if (appState.isSoloTestActive || appState.player?.soloTest) {
         exitSoloTestMode();
-      } else if (appState.waitingSeat) {
-        clearWaitingSeatPresence();
+      } else {
+        if (appState.waitingSeat) clearWaitingSeatPresence();
+        clearSessionSeat();
       }
       switchExclusiveView('lobbyView');
       populateSeatDropdown();

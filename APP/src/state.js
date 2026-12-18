@@ -39,6 +39,9 @@ export const appState = {
   // 候陣營地（V1.3.1）：玩家已登記報到但主持人尚未發牌時的暫存身分。
   // 權威牌抵達後清空，正式轉入 checkinPlayer。
   waitingSeat: null,
+  playerId: '',
+  reconnectToken: '',
+  pendingRejoin: null,
   lastHandledAdminCmd: null,
   lastHandledRemoteEventTs: 0,
   player: null,

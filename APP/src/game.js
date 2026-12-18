@@ -13,6 +13,7 @@ import {
   clearWaitingSeatPresence
 } from './sync.js';
 import { dealSeats, militiaTalentFor } from './seeded.js';
+import { getOrCreatePlayerIdentity, saveSessionSeat, clearSessionSeat, writeRoomToUrl } from './session.js';
 
 // 核心玩法：報到分角、主畫面渲染、探索、行商、殘碑考題、煉藥、破陣，
 // 以及 B 版移植過來的戰鬥結算（傷害／技能冷卻／護衛連結／陷阱／討伐異獸／負面狀態）。
@@ -176,7 +177,7 @@ export function applyRemoteAssignments(assignments, totalPlayers, dealStamp = 0)
 /** 依職業給出初始行囊（含玄甲軍龍影假面、百草靈草、五毒毒蟲、方士陣眼核心）。 */
 function initialInventoryFor(roleId) {
   const inv = [
-    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' }
+    { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 38, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' }
   ];
   if (roleId === 'ROLE_XUANJIA') {
     inv.push({ ...DRAGON_MASK_ITEM, qty: 1 });
@@ -305,14 +306,28 @@ function enterWaitingCamp(seatCodeOverride) {
   // 先後登記同一背號時，waiting 檔互不阻擋會導致權威牌到達後兩台互蓋。
   // 與 checkinPlayer 同款判定：90 秒內活動過的 waiting 檔、且名字不同 → 擋。
   const existingWaiting = appState.remotePlayers[seatCode];
+  const myIdentity = getOrCreatePlayerIdentity();
+  if (existingWaiting && existingWaiting.connectionState === 'disconnected'
+      && (existingWaiting.graceUntil || 0) > Date.now()
+      && existingWaiting.playerId && existingWaiting.playerId !== myIdentity.playerId) {
+    const remSec = Math.max(1, Math.ceil((existingWaiting.graceUntil - Date.now()) / 1000));
+    showToast(`⚠️ 此背號玩家斷線重連保留中（剩 ${remSec} 秒），請稍候或換背號`);
+    return;
+  }
   if (existingWaiting && existingWaiting.waiting && !existingWaiting.roleId
+      && existingWaiting.connectionState !== 'kicked'
       && (existingWaiting.lastSeen || 0) > Date.now() - 90 * 1000
-      && existingWaiting.name && existingWaiting.name !== playerName) {
+      && existingWaiting.name && existingWaiting.name !== playerName
+      && existingWaiting.playerId !== myIdentity.playerId) {
     const secsAgo = Math.max(0, Math.round((Date.now() - (existingWaiting.lastSeen || 0)) / 1000));
     showToast(`⚠️ 此背號已有人在候陣營地使用（${secsAgo} 秒前活動），請換背號或找主持人`);
     return;
   }
+  appState.playerId = myIdentity.playerId;
+  appState.reconnectToken = myIdentity.reconnectToken;
   appState.waitingSeat = { seatCode, seatNum, name: playerName };
+  saveSessionSeat({ roomId: appState.roomId, seatCode, name: playerName });
+  writeRoomToUrl(appState.roomId);
 
   const tag = document.getElementById('waitingRoomTag');
   if (tag) tag.textContent = `房間 ${appState.roomId}`;
@@ -350,6 +365,68 @@ export function tryLeaveWaitingCamp() {
   const nameInput = document.getElementById('lobbyNameInput');
   if (nameInput) nameInput.value = w.name;
   checkinPlayer(w.seatCode);
+}
+
+export function tryResolvePendingRejoin() {
+  const pending = appState.pendingRejoin;
+  if (!pending) return false;
+  if (appState.player) {
+    appState.pendingRejoin = null;
+    return true;
+  }
+  if (pending.roomId && pending.roomId !== appState.roomId) return false;
+
+  const existing = appState.remotePlayers[pending.seatCode];
+  // 若已被踢出（超過斷線寬限期）或被別人佔用，清除會話退回大廳
+  if (existing && (existing.connectionState === 'kicked'
+      || (existing.playerId && existing.playerId !== pending.playerId))) {
+    appState.pendingRejoin = null;
+    clearSessionSeat();
+    switchExclusiveView('lobbyView');
+    showToast('⚠️ 斷線超過寬限期或該背號已重新分配，請重新報到');
+    return false;
+  }
+
+  if (existing && existing.playerId === pending.playerId && existing.reconnectToken === pending.reconnectToken) {
+    const seatSel = document.getElementById('lobbySeatSelect');
+    if (seatSel) seatSel.value = pending.seatCode;
+    const nameInput = document.getElementById('lobbyNameInput');
+    if (nameInput) nameInput.value = pending.name;
+
+    if (existing.waiting && !existing.roleId) {
+      appState.pendingRejoin = null;
+      appState.waitingSeat = {
+        seatCode: pending.seatCode,
+        seatNum: pending.seatCode.replace('PLAYER_', ''),
+        name: pending.name
+      };
+      const tag = document.getElementById('waitingRoomTag');
+      if (tag) tag.textContent = `房間 ${appState.roomId}`;
+      const line = document.getElementById('waitingSeatLine');
+      if (line) line.textContent = `已自動重連：#${appState.waitingSeat.seatNum} 號（${pending.name}），等待主持人發牌。`;
+      switchExclusiveView('waitingView');
+      schedulePlayerStateSync(true);
+      showToast(`🔄 已自動重連候陣營地（#${appState.waitingSeat.seatNum} 號）`);
+      return true;
+    }
+
+    if (existing.roleId && isDealAuthoritative()) {
+      const roomInp = document.getElementById('lobbyRoomInput');
+      if (roomInp) roomInp.value = appState.roomId;
+      appState.pendingRejoin = null;
+      checkinPlayer(pending.seatCode);
+      return true;
+    }
+  }
+
+  // 探測結束但遠端完全找不到該玩家 shard（且不是正在等代理回應）：退回大廳以免卡死
+  if (!appState.roomProbePending && !existing && (Date.now() - (pending.startedAt || 0)) > 2500) {
+    appState.pendingRejoin = null;
+    clearSessionSeat();
+    switchExclusiveView('lobbyView');
+    showToast('⚠️ 找不到原房間玩家紀錄，請重新報到');
+  }
+  return false;
 }
 
 /** 候陣營地頁的即時狀態小字（發牌後自動轉場，這裡只負責未轉場前的提示）。 */
@@ -459,16 +536,28 @@ export function checkinPlayer(seatCodeOverride = null) {
   }
 
   const existingSeat = appState.remotePlayers[seatCode];
+  const myIdentity = getOrCreatePlayerIdentity();
+  if (existingSeat && existingSeat.connectionState === 'disconnected'
+      && (existingSeat.graceUntil || 0) > Date.now()
+      && existingSeat.playerId && existingSeat.playerId !== myIdentity.playerId) {
+    const remSec = Math.max(1, Math.ceil((existingSeat.graceUntil - Date.now()) / 1000));
+    showToast(`⚠️ 此背號玩家斷線重連保留中（剩 ${remSec} 秒），請稍候或換背號`);
+    return;
+  }
   if (existingSeat && existingSeat.roleId && !existingSeat.soloTest
+      && existingSeat.connectionState !== 'kicked'
       && (existingSeat.lastSeen || 0) > Date.now() - 90 * 1000
-      && existingSeat.name && existingSeat.name !== playerName) {
+      && existingSeat.name && existingSeat.name !== playerName
+      && existingSeat.playerId !== myIdentity.playerId) {
     const secsAgo = Math.max(0, Math.round((Date.now() - (existingSeat.lastSeen || 0)) / 1000));
     showToast(`⚠️ 此背號已被其他人使用（${secsAgo} 秒前活動），請換背號或找主持人`);
     return;
   }
   if (existingSeat && !existingSeat.roleId && existingSeat.waiting
+      && existingSeat.connectionState !== 'kicked'
       && (existingSeat.lastSeen || 0) > Date.now() - 90 * 1000
-      && existingSeat.name && existingSeat.name !== playerName) {
+      && existingSeat.name && existingSeat.name !== playerName
+      && existingSeat.playerId !== myIdentity.playerId) {
     const secsAgo = Math.max(0, Math.round((Date.now() - (existingSeat.lastSeen || 0)) / 1000));
     showToast(`⚠️ 此背號已有人在候陣營地使用（${secsAgo} 秒前活動），請換背號或找主持人`);
     return;
@@ -481,13 +570,26 @@ export function checkinPlayer(seatCodeOverride = null) {
   }
   const role = ROLES[roleId];
 
-  // 同名重整頁面還原：若遠端同背號同人同局仍有存活／倒地紀錄，直接還原狀態而非重置滿血。
+  // 同名／同身份重整頁面還原：若遠端同背號同人同局仍有存活／倒地紀錄且未被寬限超時踢出，直接還原狀態。
+  const idMatch = !existingSeat?.playerId
+    || existingSeat.playerId === myIdentity.playerId
+    || existingSeat.name === playerName;
+  const tokenMatch = !existingSeat?.reconnectToken
+    || existingSeat.reconnectToken === myIdentity.reconnectToken
+    || existingSeat.name === playerName;
   const canRestoreFromShard = Boolean(
     existingSeat && existingSeat.roleId === role.id && !existingSeat.soloTest
+    && existingSeat.connectionState !== 'kicked'
+    && idMatch && tokenMatch
     && existingSeat.name === playerName
     && (!existingSeat.dealStamp || existingSeat.dealStamp === (appState.dealStamp || 0))
     && typeof existingSeat.hp === 'number'
   );
+
+  appState.playerId = myIdentity.playerId;
+  appState.reconnectToken = myIdentity.reconnectToken;
+  saveSessionSeat({ roomId: appState.roomId, seatCode, name: playerName });
+  writeRoomToUrl(appState.roomId);
 
   if (canRestoreFromShard) {
     const restoreItem = (it) => {
@@ -1639,7 +1741,7 @@ export async function huntBeast(tierKey) {
       drops.push(`毒蟲 ×${beast.dropVenom}`);
     }
     if (beast.dropHealPill) {
-      addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
+      addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 38, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
       drops.push('九轉回春丹 ×1');
     }
     let grazeNote = '';
@@ -2414,7 +2516,7 @@ export function executeCraftPotion(recipe) {
   p.inventory = p.inventory.filter(i => i.qty > 0);
 
   if (recipe === 'heal_pill') {
-    addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
+    addInventoryItem({ id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 38, qty: 1, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' });
     pushLog('百草先生開爐煉丹成功，獲得【九轉回春丹】！');
   } else if (recipe === 'detox_pill') {
     addInventoryItem({ id: 'detox_pill', name: '清心解毒丸', category: 'consumable', price: 20, qty: 1, desc: '【丹藥】清除【普通中毒】與【崑崙奇毒】狀態。' });

@@ -3,9 +3,10 @@ import { ROLES, lookupItemDef } from './data.js';
 import { showToast, switchExclusiveView, escapeHtml } from './ui.js';
 import { renderGameView, pushLog, populateSeatDropdown,
          applyRemoteAssignments, applyLocalFallbackDeal, tryLeaveWaitingCamp,
-         getCombatStats, declareVictory, resetRoundState } from './game.js';
+         getCombatStats, declareVictory, resetRoundState, tryResolvePendingRejoin } from './game.js';
 import { refreshAdminMonitorIfOpen } from './admin.js';
 import { MqttLite, topicMatches } from './mqttlite.js';
+import { getOrCreatePlayerIdentity, clearSessionSeat, writeRoomToUrl } from './session.js';
 
 // 同步引擎：MQTT over WebSocket（公共代理）＋ BroadcastChannel 本機備援。
 //
@@ -40,6 +41,7 @@ const TOPIC_ROOT = 'kunlun-maze/v2';
 // 房間文件（含發牌結果）的保存期限。超過就當作上一場的殘留資料丟掉。
 // 一場派對不會連續玩 6 小時，這個值足夠寬鬆，但足以擋掉隔天的舊牌。
 const STALE_ROOM_MS = 6 * 60 * 60 * 1000;
+export const DISCONNECT_GRACE_MS = 25000;
 
 let client = null;
 let localChannel = null;
@@ -48,6 +50,8 @@ let playerSyncDebounceTimer = null;
 let reconnectTimer = null;
 let reconnectAttempt = 0;
 let currentRoom = '';
+let disconnectListenerAttached = false;
+const graceTimers = new Map();
 let connecting = false;
 let brokersTried = 0;
 
@@ -117,6 +121,7 @@ export function isDealAuthoritative() {
 export function settleRoomProbe(exists) {
   appState.roomProbePending = false;
   if (exists) appState.roomExistsRemote = true;
+  tryResolvePendingRejoin();
 }
 
 export function getRoomTopics(roomCode = currentRoom) {
@@ -162,16 +167,103 @@ export async function initSyncEngine() {
 
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   heartbeatInterval = setInterval(() => {
-    // M11 修復：心跳原本只在 gameView 發——玩家停在候陣營地（waitingView）
-    // 或暫時切到大廳時，遠端座位表的 lastSeen 停在舊值，90 秒後會被
-    // M9 的衝突檢查誤判成離線殘影，被第二台手機搶走背號也無人擋。
-    // 放寬為「有正式身分或還在候陣就發」，不再限定畫面：
-    // schedulePlayerStateSync 開頭已自帶分流（無 player 且有 waitingSeat →
-    // 發候陣輕量檔；無 player 且無 waitingSeat → return），兩種狀態都安全。
     if (appState.player || appState.waitingSeat) {
       schedulePlayerStateSync(true);
     }
   }, 20000);
+
+  if (!disconnectListenerAttached && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    disconnectListenerAttached = true;
+    window.addEventListener('pagehide', () => {
+      publishDisconnectGraceState();
+    });
+  }
+}
+
+export function cancelGraceTimer(seatCode) {
+  const timer = graceTimers.get(seatCode);
+  if (timer) {
+    clearTimeout(timer);
+    graceTimers.delete(seatCode);
+  }
+}
+
+function expireGraceForSeat(seatCode) {
+  graceTimers.delete(seatCode);
+  const existing = appState.remotePlayers[seatCode];
+  if (!existing || existing.connectionState !== 'disconnected') return;
+  if (existing.waiting && !existing.roleId) {
+    delete appState.remotePlayers[seatCode];
+  } else {
+    appState.remotePlayers[seatCode] = {
+      ...existing,
+      connectionState: 'kicked',
+      reconnectToken: '',
+      graceUntil: 0
+    };
+  }
+  updateRoomStatusBanner();
+  populateSeatDropdown();
+  refreshAdminMonitorIfOpen();
+}
+
+export function startGraceTimer(seatCode, graceUntil) {
+  cancelGraceTimer(seatCode);
+  const delay = Math.max(500, (graceUntil || (Date.now() + DISCONNECT_GRACE_MS)) - Date.now());
+  const timer = setTimeout(() => expireGraceForSeat(seatCode), delay);
+  graceTimers.set(seatCode, timer);
+}
+
+export function publishDisconnectGraceState() {
+  if (isSoloIsolated()) return;
+  const now = Date.now();
+  const graceUntil = now + DISCONNECT_GRACE_MS;
+  const identity = getOrCreatePlayerIdentity();
+  if (appState.player) {
+    const p = appState.player;
+    const payload = {
+      ...(appState.remotePlayers[p.seatCode] || {}),
+      seatCode: p.seatCode,
+      seatNum: p.seatNum,
+      name: p.name,
+      roleId: p.roleId,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      gold: p.gold,
+      playerId: appState.playerId || identity.playerId,
+      reconnectToken: appState.reconnectToken || identity.reconnectToken,
+      connectionState: 'disconnected',
+      disconnectedAt: now,
+      graceUntil,
+      lastSeen: now
+    };
+    if (localChannel) {
+      localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode: p.seatCode, payload });
+    }
+    if (client) {
+      client.publish(getRoomTopics().playerPrefix + p.seatCode, JSON.stringify(payload), { retain: true });
+    }
+  } else if (appState.waitingSeat) {
+    const w = appState.waitingSeat;
+    const payload = {
+      seatCode: w.seatCode,
+      seatNum: w.seatNum,
+      name: w.name,
+      waiting: true,
+      playerId: appState.playerId || identity.playerId,
+      reconnectToken: appState.reconnectToken || identity.reconnectToken,
+      connectionState: 'disconnected',
+      disconnectedAt: now,
+      graceUntil,
+      lastSeen: now
+    };
+    if (localChannel) {
+      localChannel.postMessage({ type: 'PLAYER_UPDATE', roomCode: appState.roomId, seatCode: w.seatCode, payload });
+    }
+    if (client) {
+      client.publish(getRoomTopics().playerPrefix + w.seatCode, JSON.stringify(payload), { retain: true });
+    }
+  }
 }
 
 function currentBrokerLabel() {
@@ -278,6 +370,26 @@ async function resubscribeAll() {
 const SNAPSHOT_REPLY_MIN_GAP_MS = 400;
 let lastSnapshotReplyAt = 0;
 
+export function sendRejoinRoomRequest(pending) {
+  if (!pending) return;
+  const reqMsg = {
+    type: 'REJOIN_ROOM',
+    roomCode: sanitizeRoomCode(pending.roomId || appState.roomId),
+    seatCode: pending.seatCode,
+    playerId: pending.playerId,
+    reconnectToken: pending.reconnectToken,
+    clientId: CLIENT_ID,
+    at: Date.now()
+  };
+  if (localChannel) {
+    localChannel.postMessage(reqMsg);
+  }
+  if (client) {
+    client.publish(getRoomTopics().request, JSON.stringify(reqMsg));
+  }
+  requestRoomStateSnapshot();
+}
+
 function requestRoomStateSnapshot() {
   if (!client) return;
   const t = getRoomTopics();
@@ -290,9 +402,32 @@ function requestRoomStateSnapshot() {
 }
 
 function handleSnapshotRequest(msg) {
-  // 自己發出的請求會經由代理回送到自己，不必回應。
-  if (!msg || msg.type !== 'SNAPSHOT_REQUEST') return;
+  if (!msg) return;
   if (msg.clientId === CLIENT_ID) return;
+  if (msg.type === 'REJOIN_ROOM') {
+    const existing = appState.remotePlayers[msg.seatCode];
+    if (existing && existing.playerId === msg.playerId && existing.reconnectToken === msg.reconnectToken
+        && existing.connectionState !== 'kicked') {
+      cancelGraceTimer(msg.seatCode);
+      if (existing.connectionState === 'disconnected') {
+        appState.remotePlayers[msg.seatCode] = {
+          ...existing,
+          connectionState: 'online',
+          disconnectedAt: 0,
+          graceUntil: 0,
+          lastSeen: Date.now()
+        };
+        refreshAdminMonitorIfOpen();
+      }
+      if (client) {
+        const t = getRoomTopics();
+        client.publish(t.playerPrefix + msg.seatCode, JSON.stringify(appState.remotePlayers[msg.seatCode]), { retain: false });
+      }
+    }
+    // 同時也走下方快照回應邏輯把房間檔案拉給重連玩家
+  } else if (msg.type !== 'SNAPSHOT_REQUEST') {
+    return;
+  }
   // 沒有牌可提供的頁面不必回應（例如剛開頁、還什麼都不知道）。
   const stamp = bestDealStamp || appState.dealStamp || 0;
   if (stamp === 0 && !appState.player) return;
@@ -324,17 +459,27 @@ function initLocalChannel() {
     if (!ev.data || ev.data.roomCode !== appState.roomId) return;
     const d = ev.data;
     if (d.type === 'ROOM_UPDATE') applyRoomDocData(d.payload);
-    else if (d.type === 'PLAYER_UPDATE') {
+    else if (d.type === 'REJOIN_ROOM') {
+      handleSnapshotRequest(d);
+    } else if (d.type === 'PLAYER_UPDATE') {
+      if (d.payload?.connectionState === 'disconnected' && d.payload?.graceUntil > Date.now()) {
+        startGraceTimer(d.seatCode, d.payload.graceUntil);
+      } else if (d.payload?.connectionState === 'online') {
+        cancelGraceTimer(d.seatCode);
+      }
       appState.remotePlayers[d.seatCode] = d.payload;
       handleRemotePlayerUpdate(d.seatCode, d.payload);
     } else if (d.type === 'PLAYER_RESET') {
+      cancelGraceTimer(d.seatCode);
       delete appState.remotePlayers[d.seatCode];
       if (appState.player && appState.player.seatCode === d.seatCode) {
+        clearSessionSeat();
         appState.player = null;
         appState.waitingSeat = null;
         switchExclusiveView('lobbyView');
         showToast('⚠️ 主持人已重置你的背號報到狀態');
       } else if (appState.waitingSeat && appState.waitingSeat.seatCode === d.seatCode) {
+        clearSessionSeat();
         appState.waitingSeat = null;
         switchExclusiveView('lobbyView');
         showToast('⚠️ 主持人已重置你的背號報到狀態');
@@ -365,6 +510,7 @@ export async function subscribeToRoom(roomCode) {
   const roomChanged = cleanRoom !== currentRoom;
   appState.roomId = cleanRoom;
   currentRoom = cleanRoom;
+  writeRoomToUrl(cleanRoom);
 
   if (roomChanged) {
     handledRemoteEventIds.clear();
@@ -493,6 +639,11 @@ function handleIncoming(topic, msg) {
     // 同樣要擋掉上一場派對留下的 retained 玩家檔：否則新一場一開頁，
     // 座位表就顯示「已報到：張三」，但張三今天根本沒來。
     if (msg.lastSeen && Date.now() - msg.lastSeen > STALE_ROOM_MS) return;
+    if (msg.connectionState === 'disconnected' && msg.graceUntil > Date.now()) {
+      startGraceTimer(seatCode, msg.graceUntil);
+    } else if (msg.connectionState === 'online') {
+      cancelGraceTimer(seatCode);
+    }
     appState.remotePlayers[seatCode] = msg;
     handleRemotePlayerUpdate(seatCode, msg);
   }
@@ -648,6 +799,7 @@ export function applyRoomDocData(data) {
   populateSeatDropdown();
   // 候陣營地（V1.3.1）：房間文件更新可能帶來權威牌，試著轉入遊戲。
   tryLeaveWaitingCamp();
+  tryResolvePendingRejoin();
   if (appState.activeView === 'gameView' && appState.player) renderGameView();
   refreshAdminMonitorIfOpen();
 }
@@ -921,6 +1073,7 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
   updateRoomStatusBanner();
   populateSeatDropdown();
   refreshAdminMonitorIfOpen();
+  tryResolvePendingRejoin();
 }
 
 // ── 發布 ──────────────────────────────────────────────────────
@@ -1008,11 +1161,17 @@ export async function publishAuthoritativeDeal(assignments, totalPlayers) {
 function publishWaitingPlayerPresence() {
   const w = appState.waitingSeat;
   if (!w) return;
+  const identity = getOrCreatePlayerIdentity();
   const docPayload = {
     seatCode: w.seatCode,
     seatNum: w.seatNum,
     name: w.name,
     waiting: true,
+    playerId: appState.playerId || identity.playerId,
+    reconnectToken: appState.reconnectToken || identity.reconnectToken,
+    connectionState: 'online',
+    disconnectedAt: 0,
+    graceUntil: 0,
     lastSeen: Date.now()
   };
   appState.remotePlayers[w.seatCode] = {
@@ -1047,6 +1206,7 @@ export function clearWaitingSeatPresence() {
   updateRoomStatusBanner();
   populateSeatDropdown();
   refreshAdminMonitorIfOpen();
+  tryResolvePendingRejoin();
 }
 
 export function schedulePlayerStateSync(immediate = false) {
@@ -1063,6 +1223,7 @@ export function schedulePlayerStateSync(immediate = false) {
     const p = appState.player;
     if (!p) return;
     const equipCount = Object.values(p.equipment).filter(Boolean).length;
+    const identity = getOrCreatePlayerIdentity();
     // 這些欄位是 B 版移植後新增的：其他裝置要靠它們判斷龍影假面、
     // 護體金鐘、技能冷卻與可否被偷東西，所以必須一起送上線。
     const docPayload = {
@@ -1070,6 +1231,11 @@ export function schedulePlayerStateSync(immediate = false) {
       seatNum: p.seatNum,
       name: p.name,
       roleId: p.roleId,
+      playerId: appState.playerId || identity.playerId,
+      reconnectToken: appState.reconnectToken || identity.reconnectToken,
+      connectionState: 'online',
+      disconnectedAt: 0,
+      graceUntil: 0,
       faction: ROLES[p.roleId]?.faction || 'good',
       hp: p.hp,
       maxHp: p.maxHp,

@@ -251,7 +251,7 @@ export const HINT_QR_LIST = [1, 2, 3, 4].map(idx => {
 });
 
 export const SHOP_CATALOG = [
-  { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 18, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
+  { id: 'heal_pill', name: '九轉回春丹', category: 'consumable', price: 38, desc: '【丹藥】立即回復 2 點體力並解除【裂傷】。' },
   { id: 'detox_pill', name: '清心解毒丸', category: 'consumable', price: 20, desc: '【丹藥】清除【普通中毒】與【崑崙奇毒】狀態。' },
   { id: 'iron_sword', name: '初階・青銅短劍', category: 'weapon', atk: 1, def: 0, price: 20, desc: '【初階武器】攻擊力 +1。' },
   { id: 'leather_armor', name: '初階・犀皮輕甲', category: 'armor', atk: 0, def: 1, price: 20, desc: '【初階防具】防禦力 +1。' },
