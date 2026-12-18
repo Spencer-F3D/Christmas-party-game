@@ -1,4 +1,4 @@
-# 《崑崙迷陣：長生劫》V1.5.6
+# 《崑崙迷陣：長生劫》V1.5.7
 
 > 6～40 人手機掃碼實境（LARP）陣營對抗遊戲 · 純靜態網站 · 零建置 · 零依賴
 > 線上玩：<https://spencer-f3d.github.io/Christmas-party-game/>
@@ -197,7 +197,7 @@ python -m http.server 8080 --directory APP     # ② 起本機伺服器
 | `SITE_MERCHANT` | 迷陣黑市行商驛站 | 買賣神兵護甲丹藥；一般回收 70%，【辯才】購買 8 折／回收 80%（相容 `KUNLUN_MERCHANT`） |
 | `SITE_HERB_VALLEY` | 百草神農秘谷 | 採集崑崙靈草與異域毒蟲（冷卻 30s，【菜農】採草 ×2） |
 | `KUNLUN_EXPLORE` | 崑崙秘境探索點 | 隨機銀兩／靈草／毒蟲／遭遇（冷卻 30s，【礦工】銀兩 +50%） |
-| `KUNLUN_BEAST` | 異獸巢穴・討伐祭場 | 三階討伐（推薦戰力 5/8/11），賞銀 26/48/85 G（冷卻 180s，高階掉崑崙古玉） |
+| `KUNLUN_BEAST` | 異獸巢穴・討伐祭場 | 三階討伐（推薦戰力 5/8/11），賞銀 26/48/85 G（冷卻 180s，高階掉九轉回春丹） |
 
 另有 `HINT_STELE_1`～`4`（4 張提示碑文線索）、`PLAYER_01`–`PLAYER_40`（玩家背號）與 `ROLE_*`（職業）令牌。
 **全部 QR 都能由總控台一鍵列印。**
@@ -348,6 +348,6 @@ GitHub Pages 自帶 HTTPS，已滿足；本機區網測試請用 `ngrok`／Cloud
 
 ## 目前版本
 
-**V1.5.6**（毒藥施放掃碼強制版）· 2026-12-17
-將行囊內的毒藥道具（`poison_vial`／`super_poison_pill`）一併改為必須先掃描目標玩家背號 QR Code 才能從面對面互動視窗施毒，全面消除遠端輸入背號施毒入口（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
+**V1.5.7**（古玉機制與版面淨化版）· 2026-12-18
+皇帝基礎血量提升至 20；高階異獸改掉九轉回春丹，崑崙古玉改為擊殺方士掉落；清除所有網頁介面、掃碼說明與列印 QR 卡片上顯示的真實代碼字母（詳見 [dev/CHANGELOG.md](dev/CHANGELOG.md)）。
 歷史紀錄在 [dev/CHANGELOG.md](dev/CHANGELOG.md)。

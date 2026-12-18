@@ -2,6 +2,20 @@
 
 本專案的版本號規則見 `README.md` §8。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [V1.5.7] — 2026-12-18
+
+**古玉機制與版面淨化版。**
+
+### 變更
+
+- **角色與掉落平衡調整（`APP/src/data.js`、`APP/src/game.js`、`APP/src/sync.js`）**：
+  - 皇帝（`ROLE_EMPEROR`）基礎血量上限由 `10` 提升至 `20`。
+  - 高階異獸【太古崑崙窮奇】不再掉落【崑崙古玉】，改為掉落【九轉回春丹】×1（`dropHealPill: 1`）。
+  - 【崑崙古玉】（`relic_jade`）改為擊殺方士（`ROLE_FANGSHI` 血量歸零倒地）時才掉落給擊殺者，透過 `damageRemoteSeat()` 回傳 `fangshiKilled` 與 `grantFangshiRelicIfKilled()` 發放。
+- **清除畫面上顯示的真實 QR Code 代碼字串（`APP/index.html`、`APP/src/scanner.js`、`APP/src/admin.js`、`APP/src/main.js`）**：
+  - 移除掃碼彈窗手動輸入提示列中的 `SITE_*`、`HINT_STELE_*`、`PLAYER_*` 等代碼舉例與報到無效提示中的代碼字串。
+  - 移除遊戲主畫面、大廳規則說明、管理員 QR 預覽清單與分頁列印卡片（玩家背號、場地站點、提示碑文）上顯示給人看的真實 QR Code 文字，僅保留對應名稱與編號。
+
 ## [V1.5.6] — 2026-12-17
 
 **毒藥施放掃碼強制版。**
