@@ -520,7 +520,9 @@ export function checkinPlayer(seatCodeOverride = null) {
       imperialShieldUntil: existingSeat.imperialShieldUntil || 0,
       lastDebuffTickAt: 0,
       maskHpBonusApplied: !!existingSeat.maskHpBonusApplied,
-      maskBonusHp: typeof existingSeat.maskBonusHp === 'number' ? existingSeat.maskBonusHp : 3
+      maskBonusHp: typeof existingSeat.maskBonusHp === 'number' ? existingSeat.maskBonusHp : 3,
+      armorHpBonusApplied: !!existingSeat.armorHpBonusApplied,
+      armorBonusHp: typeof existingSeat.armorBonusHp === 'number' ? existingSeat.armorBonusHp : 2
     };
     appState.disguiseMode = existingSeat.disguiseMode !== false;
     appState.logs = [];
@@ -560,7 +562,8 @@ export function checkinPlayer(seatCodeOverride = null) {
     emperorUsedCount: 0,
     imperialShieldUntil: 0,
     lastDebuffTickAt: 0,
-    maskBonusHp: 3
+    maskBonusHp: 3,
+    armorBonusHp: 2
   };
 
   appState.disguiseMode = true;
@@ -661,6 +664,7 @@ export function resetRoundState() {
   appState.scannedSiteCode = null;
   appState.pendingSiteEnter = null;
   appState.lastExploreTime = 0;
+  appState.lastHerbValleyTime = 0;
   appState.lastBeastTime = 0;
   appState.stelesUnlocked = { 1: false, 2: false, 3: false, 4: false };
   appState.steleHintsFound = { 1: false, 2: false, 3: false, 4: false };
@@ -2047,14 +2051,14 @@ export async function handleHerbValleySite() {
     return;
   }
   const now = Date.now();
-  const cooldownMs = 30000;
-  const elapsed = now - appState.lastExploreTime;
+  const cooldownMs = 180000;
+  const elapsed = now - (appState.lastHerbValleyTime || 0);
   if (elapsed < cooldownMs) {
     const remain = Math.ceil((cooldownMs - elapsed) / 1000);
-    openModal('⏳ 秘谷靈氣未復', `<p>神農秘谷採集冷卻中，請調息 <strong>${remain} 秒</strong> 後再行採集。</p>`);
+    openModal('⏳ 秘谷靈氣未復', `<p>神農秘谷採集冷卻中（每人 3 分鐘），請調息 <strong>${remain} 秒</strong> 後再行採集。</p>`);
     return;
   }
-  appState.lastExploreTime = now;
+  appState.lastHerbValleyTime = now;
   processActionDebuffTick();
   if (appState.gameOver) return;
 
@@ -2429,31 +2433,50 @@ export function executeCraftPotion(recipe) {
 
 // ── 裝備龍影假面（血量上限 +3 的套用點） ───────────────────────
 
-export function onDragonMaskEquipped(playerObj = appState.player) {
-  if (!playerObj) return;
-  const masked = hasDragonMaskEquipped(playerObj);
-  if (masked && !playerObj.maskHpBonusApplied) {
-    playerObj.maskHpBonusApplied = true;
-    playerObj.maxHp = (playerObj.maxHp || 6) + 3;
+function applyHpBonusToggle(playerObj, { active, appliedKey, bonusKey, amount, equipLog, unequipLog }) {
+  if (active && !playerObj[appliedKey]) {
+    playerObj[appliedKey] = true;
+    playerObj.maxHp = (playerObj.maxHp || 6) + amount;
     if (playerObj.hp > 0) {
-      const addHp = typeof playerObj.maskBonusHp === 'number' ? playerObj.maskBonusHp : 3;
+      const addHp = typeof playerObj[bonusKey] === 'number' ? playerObj[bonusKey] : amount;
       playerObj.hp = Math.min(playerObj.maxHp, playerObj.hp + addHp);
-      playerObj.maskBonusHp = 0;
+      playerObj[bonusKey] = 0;
     }
-    pushLog('🐲 戴上龍影假面：血量上限 +3（承傷 ×2、觀星顯示疑似龍氣）。');
-  } else if (!masked && playerObj.maskHpBonusApplied) {
-    playerObj.maskHpBonusApplied = false;
-    playerObj.maxHp = Math.max(1, (playerObj.maxHp || 6) - 3);
+    pushLog(equipLog);
+  } else if (!active && playerObj[appliedKey]) {
+    playerObj[appliedKey] = false;
+    playerObj.maxHp = Math.max(1, (playerObj.maxHp || 6) - amount);
     if (playerObj.hp > 0) {
       const prevHp = playerObj.hp;
-      const nextHp = Math.max(1, Math.min(playerObj.maxHp, prevHp - 3));
-      playerObj.maskBonusHp = Math.max(0, prevHp - nextHp);
+      const nextHp = Math.max(1, Math.min(playerObj.maxHp, prevHp - amount));
+      playerObj[bonusKey] = Math.max(0, prevHp - nextHp);
       playerObj.hp = nextHp;
     } else {
-      playerObj.maskBonusHp = 0;
+      playerObj[bonusKey] = 0;
     }
-    pushLog('🐲 卸下龍影假面：血量上限恢復。');
+    pushLog(unequipLog);
   }
+}
+
+export function onDragonMaskEquipped(playerObj = appState.player) {
+  if (!playerObj) return;
+  applyHpBonusToggle(playerObj, {
+    active: hasDragonMaskEquipped(playerObj),
+    appliedKey: 'maskHpBonusApplied',
+    bonusKey: 'maskBonusHp',
+    amount: 3,
+    equipLog: '🐲 戴上龍影假面：血量上限 +3（承傷 ×2、觀星顯示疑似龍氣）。',
+    unequipLog: '🐲 卸下龍影假面：血量上限恢復。'
+  });
+  const hasHighArmor = playerObj.equipment?.armor?.id === 'dragon_plate';
+  applyHpBonusToggle(playerObj, {
+    active: hasHighArmor,
+    appliedKey: 'armorHpBonusApplied',
+    bonusKey: 'armorBonusHp',
+    amount: 2,
+    equipLog: '🛡️ 穿戴【高階・玄武鎮岳鎧】：防禦 +3、血量上限 +2。',
+    unequipLog: '🛡️ 卸下【高階・玄武鎮岳鎧】：防禦與血量上限恢復。'
+  });
 }
 
 // ── 面對面掃碼互動彈窗（技能 + 自訂贈銀／贈物） ────────────────

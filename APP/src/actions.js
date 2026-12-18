@@ -53,7 +53,6 @@ export const HANDLED_ACTIONS = Object.freeze([
   'set-monitor-filter',
   'simulate-scan',
   'submit-altar-mantra',
-  'submit-manual-scan',
   'submit-puzzle-answer',
   'switch-admin-tab',
   'switch-camera-lens',

@@ -47,6 +47,7 @@ export const appState = {
   scannedSiteCode: null,
   pendingSiteEnter: null,
   lastExploreTime: 0,
+  lastHerbValleyTime: 0,
   lastBeastTime: 0,
   stelesUnlocked: { 1: false, 2: false, 3: false, 4: false },
   steleHintsFound: { 1: false, 2: false, 3: false, 4: false },

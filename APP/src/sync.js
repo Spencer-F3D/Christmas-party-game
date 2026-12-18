@@ -893,6 +893,15 @@ export function handleRemotePlayerUpdate(seatCode, remoteData) {
       p.maskHpBonusApplied = remoteData.maskHpBonusApplied;
       adopted = true;
     }
+    if (typeof remoteData.armorBonusHp === 'number' && remoteData.armorBonusHp !== p.armorBonusHp) {
+      p.armorBonusHp = remoteData.armorBonusHp;
+      adopted = true;
+    }
+    if (remoteData.armorHpBonusApplied !== undefined
+        && remoteData.armorHpBonusApplied !== p.armorHpBonusApplied) {
+      p.armorHpBonusApplied = remoteData.armorHpBonusApplied;
+      adopted = true;
+    }
     if (typeof remoteData.maxHp === 'number' && remoteData.maxHp > 0 && remoteData.maxHp !== p.maxHp) {
       p.maxHp = remoteData.maxHp;
       p.hp = Math.min(p.hp, p.maxHp);
@@ -1095,6 +1104,8 @@ export function schedulePlayerStateSync(immediate = false) {
       // 旗標是 true、maxHp 卻是基礎值，補血上限少 3 點，卸下時又會被再扣一次 3 點。
       maskHpBonusApplied: !!p.maskHpBonusApplied,
       maskBonusHp: typeof p.maskBonusHp === 'number' ? p.maskBonusHp : 3,
+      armorHpBonusApplied: !!p.armorHpBonusApplied,
+      armorBonusHp: typeof p.armorBonusHp === 'number' ? p.armorBonusHp : 2,
       skillCooldownEnd: p.skillCooldownEnd || 0,
       emperorUsedCount: p.emperorUsedCount || 0,
       imperialShieldUntil: p.imperialShieldUntil || 0,

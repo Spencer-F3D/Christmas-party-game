@@ -168,14 +168,6 @@ document.addEventListener('click', (e) => {
       showToast('🔄 正在切換鏡頭...');
     } else if (action === 'toggle-camera-torch') {
       toggleCameraTorch();
-    } else if (action === 'submit-manual-scan') {
-      const scanMode = target.dataset.scanMode || 'game';
-      const val = (document.getElementById('manualCodeInput')?.value || '').trim();
-      if (scanMode === 'game' && !appState.cheatScanUnlocked && /^PLAYER_\d{1,2}$/i.test(val)) {
-        showToast('📷 遊戲中鎖定玩家必須掃描對方背號 QR Code，不可手動輸入背號！');
-        return;
-      }
-      handleScannedCode(val, scanMode);
     } else if (action === 'simulate-scan') {
       handleScannedCode(target.dataset.code, target.dataset.scanMode || 'game');
     } else if (action === 'unlock-cheat-scan') {
@@ -254,9 +246,9 @@ document.addEventListener('click', (e) => {
       if (item.qty <= 0) p.inventory.splice(idx, 1);
       if (oldEq) addInventoryItem({ ...oldEq, qty: 1 });
       pushLog(`已裝備【${p.equipment[targetSlot].name}】。`);
-      renderGameView();
       onDragonMaskEquipped(p);
-      schedulePlayerStateSync();
+      renderGameView();
+      schedulePlayerStateSync(true);
       showToast(`⚔️ 已裝備【${p.equipment[targetSlot].name}】`);
     } else if (action === 'use-item') {
       if (!appState.player || guardGameNotOver()) return;

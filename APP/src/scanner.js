@@ -529,13 +529,7 @@ export function openScannerModal(scanMode = 'game') {
       </div>
     `;
 
-  const allowManualPlayer = (scanMode === 'checkin' || appState.cheatScanUnlocked);
-  const manualHintHtml = allowManualPlayer
-    ? '若無法使用鏡頭，可手動輸入主持人提供的現場代碼或玩家背號代碼：'
-    : '請使用鏡頭或拍照掃描 QR Code；若無法掃描，可輸入主持人提供的現場場地代碼：';
-  const manualPlaceholder = allowManualPlayer ? '請輸入代碼' : '請輸入現場代碼';
-
-  openModal('📷 掃描現場 QR Code / 輸入代碼', `
+  openModal('📷 掃描現場 QR Code', `
     <div class="camera-viewport">
       <video id="qrCameraVideo" playsinline muted autoplay></video>
       <div class="camera-reticle">
@@ -557,13 +551,6 @@ export function openScannerModal(scanMode = 'game') {
       </label>
     </div>
 
-    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
-      ${manualHintHtml}
-    </p>
-    <div style="display:flex; gap:8px; margin:8px 0;">
-      <input type="text" id="manualCodeInput" placeholder="${manualPlaceholder}" style="text-transform:uppercase;" />
-      <button type="button" class="btn btn-gold" data-action="submit-manual-scan" data-scan-mode="${scanMode}">確認</button>
-    </div>
     ${cheatHtml}
   `);
 

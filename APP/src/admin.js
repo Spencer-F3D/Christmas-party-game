@@ -427,6 +427,7 @@ export function launchSoloTestFromAdmin() {
     emperorUsedCount: 0,
     imperialShieldUntil: 0,
     maskBonusHp: 3,
+    armorBonusHp: 2,
     equipment: {
       weapon: { id: 'xuantie_blade', name: '中階・玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 42, desc: '【中階武器】攻擊力 +2' },
       armor: { id: 'gold_mail', name: '中階・金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 45, desc: '【中階防具】防禦力 +2' },
@@ -451,6 +452,7 @@ export function launchSoloTestFromAdmin() {
   appState.scannedTargetNum = null;
   appState.scannedSiteCode = null;
   appState.lastExploreTime = 0;
+  appState.lastHerbValleyTime = 0;
   appState.lastBeastTime = 0;
   appState.disguiseMode = false;
   appState.logs = [];

@@ -140,7 +140,7 @@ export const SITE_STATIONS = [
   { code: 'SITE_STELE_3', name: '南方朱雀殘碑', sub: '掃碼解鎖朱雀碑謎題・拓印第三位秘數' },
   { code: 'SITE_STELE_4', name: '北方玄武殘碑', sub: '掃碼解鎖玄武碑謎題・拓印第四位秘數' },
   { code: 'SITE_MERCHANT', name: '迷陣黑市行商驛站', sub: '掃碼接頭黑市行商・買賣神兵丹藥（裝備道具 70% 回收）' },
-  { code: 'SITE_HERB_VALLEY', name: '百草神農秘谷', sub: '採集崑崙靈草與異域毒蟲・搜尋秘境銀兩（冷卻30秒）' },
+  { code: 'SITE_HERB_VALLEY', name: '百草神農秘谷', sub: '採集崑崙靈草與異域毒蟲・搜尋秘境銀兩（冷卻3分鐘）' },
   { code: 'KUNLUN_EXPLORE', name: '崑崙秘境探索點', sub: '隨機採集靈草／毒蟲／尋獲銀兩／遭遇異獸（冷卻30秒）' },
   { code: 'KUNLUN_BEAST', name: '異獸巢穴・討伐祭場', sub: '討伐玄甲青銅傀／赤炎狂暴山魈／太古崑崙窮奇（冷卻180秒）' }
 ];
@@ -258,7 +258,7 @@ export const SHOP_CATALOG = [
   { id: 'xuantie_blade', name: '中階・玄鐵重鋒刀', category: 'weapon', atk: 2, def: 0, price: 42, desc: '【中階武器】攻擊力 +2。' },
   { id: 'gold_mail', name: '中階・金絲軟蝟甲', category: 'armor', atk: 0, def: 2, price: 45, desc: '【中階防具】防禦力 +2。' },
   { id: 'kunlun_halberd', name: '高階・崑崙破陣戟', category: 'weapon', atk: 3, def: 0, price: 75, desc: '【高階神兵】攻擊力 +3，削鐵如泥。' },
-  { id: 'dragon_plate', name: '高階・玄武鎮岳鎧', category: 'armor', atk: 0, def: 3, price: 78, desc: '【高階寶甲】防禦力 +3，穩如泰山。' },
+  { id: 'dragon_plate', name: '高階・玄武鎮岳鎧', category: 'armor', atk: 0, def: 3, hpBonus: 2, price: 78, desc: '【高階寶甲】防禦力 +3、血量上限 +2，穩如泰山。' },
   { id: 'jade_talisman', name: '崑崙護心玉', category: 'trinket', atk: 0, def: 1, price: 32, desc: '【隨身道具】防禦力 +1，溫養經脈。' },
   { id: 'dragon_compass', name: '尋龍羅盤', category: 'trinket', atk: 1, def: 0, price: 32, desc: '【隨身道具】攻擊力 +1，鎖定破綻。' }
 ];
